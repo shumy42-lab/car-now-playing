@@ -734,3 +734,35 @@ body.manual-on .band-lbl { display: none; }          /* 狭い画面で次の曲
   .band .back-btn { grid-column: 2; grid-row: 2; justify-self: end; }
   body.manual-on .band-next { display: none !important; } /* 縦画面は次の曲の位置にボタンを出す */
 }
+
+/* =====================================================================
+   v0.4.2  横画面の帯を細く・下寄せに（ノッチやホームバーとの重なりを減らす）
+   ===================================================================== */
+@media (min-aspect-ratio: 1/1) {
+  :root {
+    --band-h: 14.5vmin;
+    --band-safe: calc(env(safe-area-inset-bottom) * 0.35); /* ホームバーの余白は一部だけ取る */
+  }
+  .band { padding-bottom: var(--band-safe); }
+  #player { bottom: calc(var(--band-h) + var(--band-safe)); }
+  .band-prog { height: 0.9vmin; }
+  .band-row {
+    top: 0.9vmin; gap: 3.4vmin;
+    /* 左右はノッチの分を必ず空ける */
+    padding-left: calc(env(safe-area-inset-left) + 3vmin);
+    padding-right: calc(env(safe-area-inset-right) + 3vmin);
+  }
+  .band .clock { font-size: 6.2vmin; }
+  .band .times { font-size: 2.6vmin; margin-top: 0.3vmin; }
+  .band-now { padding-left: 3.4vmin; }
+  .band .title { font-size: 4.6vmin; }
+  .band .artist { font-size: 2.9vmin; }
+  .band .album { font-size: 2.6vmin; }
+  .band-lbl { font-size: 2.3vmin; }
+  .band-next { gap: 2vmin; }
+  .band-next-art { width: 8.6vmin; height: 8.6vmin; }
+  .band-next-name { font-size: 3.4vmin; }
+  .band-next-artist { font-size: 2.6vmin; }
+  .band .back-btn { font-size: 3vmin; padding: 1.4vmin 3vmin; }
+  .band .status { font-size: 2.6vmin; }
+}

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.1';
+  var VERSION = '0.4.2';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
