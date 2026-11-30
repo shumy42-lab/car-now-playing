@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.1';
+  var VERSION = '0.2.2';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -312,6 +312,7 @@
   }
 
   function onTrackChange(item) {
+    $('album').textContent = albumLine(item);
     $('title').textContent = item.name || '';
     $('artist').textContent = artistName(item);
     var big = artUrl(item, 'big');

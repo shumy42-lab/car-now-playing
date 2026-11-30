@@ -300,3 +300,27 @@ button.small { font-size: 14px; padding: 9px 16px; }
 /* フォーカス表示中は後ろの画面を沈める */
 #stage { transition: transform 3s ease, opacity 0.5s ease, filter 0.5s ease; }
 body.focus-on #stage { opacity: 0.12; }
+
+/* ===== メイン画面のアルバム情報 ===== */
+.album {
+  font-size: 2.8vmin; font-weight: 700; letter-spacing: 0.04em;
+  color: rgba(255,255,255,0.5); margin-bottom: 0.8vmin;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.album:empty { display: none; }
+
+/* ===== フォーカス表示：文字の長さでレイアウトが動かないよう寸法を固定 ===== */
+.f-caption { flex: 0 0 auto; width: 38vw; max-width: none; }
+.f-album, .f-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-title {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.f-line {
+  height: 2.6em; min-height: 0; /* 2行分の高さで固定 */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+@media (max-aspect-ratio: 1/1) {
+  .focus-body { justify-content: flex-start; padding-top: 12vh; }
+  .f-caption { width: 88vw; }
+  /* 縦画面は上詰めなので、曲名の行数が変わってもジャケットは動かない */
+}
