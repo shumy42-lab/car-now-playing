@@ -38,6 +38,7 @@
         <div class="progress"><div id="bar"></div></div>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyricsInner"></div></div>
+      <button id="backBtn" class="back-btn hidden">今の行へ</button>
     </div>
   </section>
 
@@ -60,6 +61,7 @@
     <label>Spotify Client ID
       <input id="clientIdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32桁の英数字">
     </label>
+    <p id="idError" class="id-error hidden"></p>
     <label>リダイレクトURI（Spotify側にこのまま登録）
       <div class="row"><input id="redirectUri" type="text" readonly><button id="copyUri" class="ghost small">コピー</button></div>
     </label>
@@ -85,6 +87,7 @@
       <button id="closeBtn" class="ghost">閉じる</button>
     </div>
     <div class="buttons">
+      <button id="repickBtn" class="ghost small">この曲の歌詞を選び直す</button>
       <button id="clearLyricsBtn" class="ghost small">歌詞の保存データを消去</button>
       <button id="logoutBtn" class="danger small">ログアウト</button>
     </div>
@@ -92,6 +95,21 @@
   </div>
 </div>
 
+<!-- 歌詞を手動で選ぶ -->
+<div id="lyricPick" class="modal hidden">
+  <div class="sheet">
+    <h2>歌詞を選ぶ</h2>
+    <p id="pickTarget" class="pick-target"></p>
+    <div class="row">
+      <input id="pickQuery" type="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="pickSearch" class="primary small">検索</button>
+    </div>
+    <div id="pickResults" class="pick-results"></div>
+    <div class="buttons"><button id="pickClose" class="ghost">閉じる</button></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

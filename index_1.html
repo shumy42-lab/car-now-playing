@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Now Playing">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Now Playing</title>
+</head>
+<body>
+<div id="bg"><img id="bgArt" alt=""></div>
+
+<div id="stage">
+  <!-- 初期画面（未設定・未ログイン） -->
+  <section id="setup" class="screen hidden">
+    <div class="setup-card">
+      <h1>Now Playing</h1>
+      <p id="setupMsg">Spotifyで再生中の曲・アートワーク・歌詞を表示します。</p>
+      <button id="loginBtn" class="primary">Spotifyでログイン</button>
+      <button id="setupSettingsBtn" class="ghost">設定（Client ID）</button>
+    </div>
+  </section>
+
+  <!-- 再生画面 -->
+  <section id="player" class="screen hidden">
+    <div class="art-wrap"><img id="art" alt=""></div>
+    <div class="side">
+      <div class="meta">
+        <div id="title" class="title"></div>
+        <div id="artist" class="artist"></div>
+        <div class="progress"><div id="bar"></div></div>
+      </div>
+      <div id="lyrics" class="lyrics"><div id="lyricsInner"></div></div>
+      <button id="backBtn" class="back-btn hidden">今の行へ</button>
+    </div>
+  </section>
+
+  <!-- 何も再生していないとき -->
+  <section id="idle" class="screen hidden">
+    <div id="idleClock" class="idle-clock"></div>
+    <div id="idleMsg" class="idle-msg">再生していません</div>
+  </section>
+
+  <div id="status" class="status"></div>
+  <div id="clock" class="clock"></div>
+</div>
+
+<button id="gear" class="gear" aria-label="設定">⚙</button>
+
+<!-- 設定 -->
+<div id="settings" class="modal hidden">
+  <div class="sheet">
+    <h2>設定</h2>
+    <label>Spotify Client ID
+      <input id="clientIdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32桁の英数字">
+    </label>
+    <p id="idError" class="id-error hidden"></p>
+    <label>リダイレクトURI（Spotify側にこのまま登録）
+      <div class="row"><input id="redirectUri" type="text" readonly><button id="copyUri" class="ghost small">コピー</button></div>
+    </label>
+    <label>更新間隔
+      <select id="pollSel">
+        <option value="2000">2秒</option>
+        <option value="3000">3秒（標準）</option>
+        <option value="5000">5秒</option>
+      </select>
+    </label>
+    <label>歌詞のタイミング補正 <span id="offsetVal"></span>
+      <input id="offsetRange" type="range" min="-2000" max="2000" step="100">
+    </label>
+    <label>歌詞の文字サイズ
+      <select id="sizeSel">
+        <option value="s">小</option>
+        <option value="m">中</option>
+        <option value="l">大</option>
+      </select>
+    </label>
+    <div class="buttons">
+      <button id="saveBtn" class="primary">保存</button>
+      <button id="closeBtn" class="ghost">閉じる</button>
+    </div>
+    <div class="buttons">
+      <button id="repickBtn" class="ghost small">この曲の歌詞を選び直す</button>
+      <button id="clearLyricsBtn" class="ghost small">歌詞の保存データを消去</button>
+      <button id="logoutBtn" class="danger small">ログアウト</button>
+    </div>
+    <p id="version" class="version"></p>
+  </div>
+</div>
+
+<!-- 歌詞を手動で選ぶ -->
+<div id="lyricPick" class="modal hidden">
+  <div class="sheet">
+    <h2>歌詞を選ぶ</h2>
+    <p id="pickTarget" class="pick-target"></p>
+    <div class="row">
+      <input id="pickQuery" type="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="pickSearch" class="primary small">検索</button>
+    </div>
+    <div id="pickResults" class="pick-results"></div>
+    <div class="buttons"><button id="pickClose" class="ghost">閉じる</button></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

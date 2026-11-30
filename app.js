@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.1.3';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -34,6 +34,12 @@
   }
   function remove(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+  // Client ID: config.js に書いてあればそれを優先、なければ端末で入力したもの
+  var CONFIG_ID = (window.CNP_CONFIG && window.CNP_CONFIG.clientId || '').trim();
+  function normalizeId(s) { return String(s || '').replace(/[\s\u3000]/g, '').toLowerCase(); }
+  function validId(s) { return /^[0-9a-f]{32}$/.test(s); }
+  function getClientId() { return CONFIG_ID ? normalizeId(CONFIG_ID) : normalizeId(load(KEY.clientId, '')); }
+
   var settings = Object.assign({ pollMs: 3000, offsetMs: 0, size: 'm' }, load(KEY.settings, {}));
 
   /* ---------- 認証（PKCE） ---------- */
@@ -53,8 +59,8 @@
   }
 
   function startLogin() {
-    var clientId = load(KEY.clientId, '');
-    if (!clientId) { openSettings(); return; }
+    var clientId = getClientId();
+    if (!validId(clientId)) { openSettings(); setIdError(clientId ? 'Client ID の形式が違います（32桁の 0-9 と a-f）。今は ' + clientId.length + '桁です。' : 'Client ID を入力してください。'); return; }
     if (!window.crypto || !crypto.subtle) {
       setupMessage('このページは HTTPS で開いてください（ログインに必要です）。');
       return;
@@ -92,7 +98,7 @@
       grant_type: 'authorization_code',
       code: p.get('code'),
       redirect_uri: REDIRECT_URI,
-      client_id: load(KEY.clientId, ''),
+      client_id: getClientId(),
       code_verifier: load(KEY.verifier, '')
     }).then(function () {
       remove(KEY.verifier); remove(KEY.state);
@@ -133,7 +139,7 @@
     if (!t || !t.refresh) return Promise.reject(Object.assign(new Error('未ログイン'), { code: 'no_token' }));
     if (!force && t.access && Date.now() < t.expiresAt - 60e3) return Promise.resolve(t.access);
     if (!refreshing) {
-      refreshing = tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: load(KEY.clientId, '') })
+      refreshing = tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: getClientId() })
         .then(function (nt) { refreshing = null; return nt.access; },
               function (e) {
                 refreshing = null;
@@ -238,7 +244,7 @@
   function setupMessage(msg) { $('setupMsg').textContent = msg; }
   function showSetup(msg) {
     if (msg) setupMessage(msg);
-    $('loginBtn').textContent = load(KEY.clientId, '') ? 'Spotifyでログイン' : 'まず Client ID を設定';
+    $('loginBtn').textContent = getClientId() ? 'Spotifyでログイン' : 'まず Client ID を設定';
     showScreen('setup');
     setBackground(null);
   }
@@ -358,10 +364,12 @@
     });
   }
 
-  function pickBest(list, durSec) {
+  // 曲の長さの差が tol 秒以内の候補から、同期歌詞 → 歌詞のみ → インスト の順に、長さが近いものを選ぶ
+  function pickBest(list, durSec, tol) {
     if (!list || !list.length) return null;
-    var near = list.filter(function (x) { return Math.abs((x.duration || 0) - durSec) <= 3; });
-    var pool = near.length ? near : [];
+    if (tol == null) tol = 3;
+    var pool = list.filter(function (x) { return Math.abs((x.duration || 0) - durSec) <= tol; });
+    pool.sort(function (a, b) { return Math.abs(a.duration - durSec) - Math.abs(b.duration - durSec); });
     var synced = pool.filter(function (x) { return x.syncedLyrics; });
     if (synced.length) return synced[0];
     var plain = pool.filter(function (x) { return x.plainLyrics || x.instrumental; });
@@ -371,9 +379,10 @@
 
   function toLyrics(r) {
     if (!r) return { kind: 'none' };
-    if (r.instrumental) return { kind: 'instrumental' };
-    if (r.syncedLyrics) return { kind: 'synced', lines: parseLrc(r.syncedLyrics) };
-    if (r.plainLyrics) return { kind: 'plain', text: r.plainLyrics };
+    var src = { track: r.trackName, artist: r.artistName, dur: Math.round(r.duration || 0) };
+    if (r.instrumental) return { kind: 'instrumental', src: src };
+    if (r.syncedLyrics) return { kind: 'synced', lines: parseLrc(r.syncedLyrics), src: src };
+    if (r.plainLyrics) return { kind: 'plain', text: r.plainLyrics, src: src };
     return { kind: 'none' };
   }
 
@@ -389,11 +398,24 @@
     save(KEY.lyrics, c);
   }
 
+  // Spotify の英語表記の曲名・アーティスト名（日本語表記で見つからないときの再検索用）
+  function fetchEnglishNames(id) {
+    return getAccessToken(false).then(function (tok) {
+      return fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+        headers: { Authorization: 'Bearer ' + tok, 'Accept-Language': 'en' }, cache: 'no-store'
+      });
+    }).then(function (res) { return res.status === 200 ? res.json() : null; })
+      .then(function (j) {
+        if (!j || !j.item || j.item.id !== id) return null;
+        return { name: j.item.name, artist: (j.item.artists && j.item.artists[0]) ? j.item.artists[0].name : '' };
+      }).catch(function () { return null; });
+  }
+
   function loadLyrics(item) {
     if (item.type === 'episode') return Promise.resolve({ kind: 'episode' });
     var cached = getLyricsCache()[item.id];
-    if (cached && (cached.l.kind !== 'none' || Date.now() - cached.at < LYRICS_MISS_TTL)) {
-      cached.at = Date.now();
+    // 旧版で「見つからない」と保存した曲（検索記録なし）は探し直す
+    if (cached && (cached.l.manual || cached.l.kind !== 'none' || (cached.l.diag && Date.now() - cached.at < LYRICS_MISS_TTL))) {
       return Promise.resolve(cached.l);
     }
     var name = item.name, artist = (item.artists && item.artists[0]) ? item.artists[0].name : '';
@@ -401,13 +423,42 @@
     var dur = Math.round((item.duration_ms || 0) / 1000);
     var clean = cleanTitle(name);
 
-    // 1) 曲名・アーティスト・アルバム・長さで完全一致 → 2) 曲名+アーティストで検索
-    // → 3) 整形した曲名で検索 → 4) 曲名だけで検索（長さで絞り込み）
+    // 検索の記録（見つからなかったときに画面に出す）
+    var diag = { name: name, artist: artist, dur: dur, seen: 0, durs: [], en: null };
+    var all = [], seenIds = {};
+    function collect(list) {
+      (list || []).forEach(function (x) {
+        if (seenIds[x.id]) return;
+        seenIds[x.id] = 1; all.push(x); diag.seen++;
+      });
+      return list;
+    }
+    function search(params) {
+      return lrclib('search', params).then(function (l) { collect(l); return pickBest(l, dur); });
+    }
+
+    // 1) 完全一致 → 2) 曲名+アーティスト → 3) 整形した曲名+アーティスト → 4) キーワード
+    // → 5) 英語表記で再検索 → 6) 長さの許容を ±10秒 に広げて、それまでの候補から選ぶ
     var steps = [
-      function () { return lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: dur }).then(function (r) { return r && Math.abs((r.duration || 0) - dur) <= 3 ? r : null; }); },
-      function () { return lrclib('search', { track_name: name, artist_name: artist }).then(function (l) { return pickBest(l, dur); }); },
-      function () { return clean !== name ? lrclib('search', { track_name: clean, artist_name: artist }).then(function (l) { return pickBest(l, dur); }) : null; },
-      function () { return lrclib('search', { q: clean + ' ' + artist }).then(function (l) { return pickBest(l, dur); }); }
+      function () { return lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: dur }).then(function (r) { if (r) collect([r]); return r && Math.abs((r.duration || 0) - dur) <= 3 ? r : null; }); },
+      function () { return search({ track_name: name, artist_name: artist }); },
+      function () { return clean !== name ? search({ track_name: clean, artist_name: artist }) : null; },
+      function () { return search({ q: clean + ' ' + artist }); },
+      function () {
+        return fetchEnglishNames(item.id).then(function (en) {
+          if (!en || (en.name === name && en.artist === artist)) return null;
+          diag.en = en;
+          var ec = cleanTitle(en.name);
+          return search({ track_name: ec, artist_name: en.artist }).then(function (r) {
+            return r || search({ q: ec + ' ' + en.artist });
+          });
+        });
+      },
+      function () {
+        var r = pickBest(all, dur, 10);
+        if (r) r._approx = true;
+        return r;
+      }
     ];
     var i = 0;
     function next() {
@@ -416,6 +467,12 @@
     }
     return next().then(function (r) {
       var lyr = toLyrics(r);
+      if (r && r._approx) lyr.approx = true;
+      if (lyr.kind === 'none') {
+        diag.durs = all.map(function (x) { return Math.round(x.duration || 0); })
+          .sort(function (a, b) { return Math.abs(a - dur) - Math.abs(b - dur); }).slice(0, 3);
+        lyr.diag = diag;
+      }
       putLyricsCache(item.id, lyr);
       return lyr;
     });
@@ -426,7 +483,9 @@
     lyr = l; activeIdx = -2;
     var box = $('lyrics'), inner = $('lyricsInner');
     inner.innerHTML = '';
-    inner.style.transform = 'translateY(0)';
+    manual = false; clearTimeout(manualTimer); stopInertia();
+    $('backBtn').classList.add('hidden');
+    setY(0, false);
     box.classList.remove('plain');
     var msg = note;
     if (!l && !msg) msg = '';
@@ -458,7 +517,80 @@
       n.textContent = msg;
       inner.appendChild(n);
     }
+    if (l && l.kind === 'none' && l.diag) {
+      var d = l.diag, info = document.createElement('div');
+      info.className = 'lyric-diag';
+      var t = '検索: ' + d.name + ' ／ ' + d.artist + ' ／ ' + fmtSec(d.dur);
+      if (d.en) t += '\n英語表記: ' + d.en.name + ' ／ ' + d.en.artist;
+      t += '\nLRCLIBの候補: ' + d.seen + '件';
+      if (d.seen) t += '（長さが近い順: ' + d.durs.map(fmtSec).join(', ') + '）';
+      info.textContent = t;
+      inner.appendChild(info);
+    }
+    if (l && (l.kind === 'none' || l.kind === 'instrumental')) {
+      var hint = document.createElement('div');
+      hint.className = 'lyric-hint';
+      hint.textContent = 'タップして歌詞を探す';
+      inner.appendChild(hint);
+    }
   }
+
+  function fmtSec(sec) { sec = Math.round(sec || 0); return Math.floor(sec / 60) + ':' + pad(sec % 60); }
+
+  /* ---------- 歌詞を手動で選ぶ ---------- */
+  function openPick() {
+    if (!st.item || st.item.type === 'episode') return;
+    var item = st.item;
+    $('pickTarget').textContent = item.name + ' ／ ' + artistName(item) + ' ／ ' + fmtSec(st.durationMs / 1000);
+    $('pickQuery').value = cleanTitle(item.name) + ' ' + ((item.artists && item.artists[0]) ? item.artists[0].name : '');
+    $('pickResults').innerHTML = '';
+    $('lyricPick').classList.remove('hidden');
+    runPickSearch();
+  }
+  function runPickSearch() {
+    var q = $('pickQuery').value.trim();
+    var box = $('pickResults');
+    if (!q) return;
+    box.innerHTML = '<p class="pick-msg">検索中…</p>';
+    var id = st.trackId, dur = st.durationMs / 1000;
+    lrclib('search', { q: q }).then(function (list) {
+      box.innerHTML = '';
+      list = (list || []).slice();
+      if (!list.length) { box.innerHTML = '<p class="pick-msg">見つかりませんでした。曲名だけ、アーティスト名だけ、英語表記などで試してください。</p>'; return; }
+      // 長さが近い順、同じなら同期歌詞を優先
+      list.sort(function (a, b) {
+        var da = Math.abs(a.duration - dur), db = Math.abs(b.duration - dur);
+        if (Math.abs(da - db) > 2) return da - db;
+        return (b.syncedLyrics ? 1 : 0) - (a.syncedLyrics ? 1 : 0);
+      });
+      list.slice(0, 30).forEach(function (r) {
+        var btn = document.createElement('button');
+        btn.className = 'pick-item';
+        var kind = r.syncedLyrics ? '同期' : r.plainLyrics ? '歌詞のみ' : r.instrumental ? 'インスト' : 'なし';
+        var diff = Math.round(r.duration - dur);
+        var t1 = document.createElement('div'); t1.className = 'pick-title'; t1.textContent = r.trackName;
+        var t2 = document.createElement('div'); t2.className = 'pick-sub';
+        t2.textContent = r.artistName + (r.albumName ? ' ／ ' + r.albumName : '') + ' ／ ' + fmtSec(r.duration) +
+          (diff ? '（' + (diff > 0 ? '+' : '') + diff + '秒）' : '（長さ一致）') + ' ／ ' + kind;
+        btn.appendChild(t1); btn.appendChild(t2);
+        btn.onclick = function () {
+          var l = toLyrics(r);
+          if (l.kind === 'none') return;
+          l.manual = true;
+          if (Math.abs(diff) > 3) l.approx = true;
+          putLyricsCache(id, l);
+          if (st.trackId === id) renderLyrics(l);
+          closePick();
+        };
+        box.appendChild(btn);
+      });
+    }).catch(function (e) {
+      box.innerHTML = '';
+      var p = document.createElement('p'); p.className = 'pick-msg'; p.textContent = '検索できませんでした: ' + e.message;
+      box.appendChild(p);
+    });
+  }
+  function closePick() { $('lyricPick').classList.add('hidden'); }
 
   function findIndex(lines, t) {
     var lo = 0, hi = lines.length - 1, ans = -1;
@@ -481,15 +613,104 @@
         kids[i].classList.toggle('past', i < idx);
       }
       var target = kids[Math.max(idx, 0)];
-      if (target) {
-        var y = target.offsetTop + target.offsetHeight / 2 - box.clientHeight * 0.38;
-        inner.style.transform = 'translateY(' + (-Math.max(0, y)) + 'px)';
+      if (target && !manual) {
+        setY(target.offsetTop + target.offsetHeight / 2 - box.clientHeight * 0.38, true);
       }
-    } else if (lyr.kind === 'plain' && st.durationMs) {
+    } else if (lyr.kind === 'plain' && st.durationMs && !manual) {
       var maxY = Math.max(0, inner.scrollHeight - box.clientHeight);
       var f = Math.min(1, Math.max(0, (pos - 15000) / Math.max(1, st.durationMs - 30000)));
-      inner.style.transform = 'translateY(' + (-maxY * f) + 'px)';
+      setY(maxY * f, true);
     }
+  }
+
+  /* ---------- 歌詞の手動スクロール ---------- */
+  // 指でなぞると自動追従を止めて自由にスクロール。離して RESUME_MS 経つか「今の行へ」で戻る
+  var RESUME_MS = 4000;
+  var curY = 0, manual = false, manualTimer = null, inertiaRaf = null;
+
+  function maxScroll() {
+    var box = $('lyrics'), inner = $('lyricsInner');
+    return Math.max(0, inner.scrollHeight - box.clientHeight * 0.5);
+  }
+  function setY(y, animate) {
+    curY = Math.max(0, Math.min(y, maxScroll()));
+    var inner = $('lyricsInner');
+    inner.style.transition = animate ? '' : 'none';
+    inner.style.transform = 'translateY(' + (-curY) + 'px)';
+  }
+  function stopInertia() { if (inertiaRaf) cancelAnimationFrame(inertiaRaf); inertiaRaf = null; }
+  function beginManual() {
+    manual = true;
+    clearTimeout(manualTimer);
+    stopInertia();
+    $('backBtn').classList.remove('hidden');
+  }
+  function scheduleResume() {
+    clearTimeout(manualTimer);
+    manualTimer = setTimeout(endManual, RESUME_MS);
+  }
+  function endManual() {
+    manual = false;
+    clearTimeout(manualTimer);
+    stopInertia();
+    $('backBtn').classList.add('hidden');
+    activeIdx = -2; // 次の描画で今の行へ戻す
+    if (st.item) updateLyrics(positionMs());
+  }
+
+  function bindLyricsScroll() {
+    var box = $('lyrics');
+    var startTouch = 0, lastTouch = 0, lastT = 0, vel = 0, dragging = false;
+
+    box.addEventListener('touchstart', function (e) {
+      if (!lyr || e.touches.length !== 1) return;
+      startTouch = lastTouch = e.touches[0].clientY;
+      lastT = performance.now(); vel = 0; dragging = false;
+      stopInertia();
+      if (manual) clearTimeout(manualTimer);
+    }, { passive: true });
+
+    box.addEventListener('touchmove', function (e) {
+      if (!lyr || e.touches.length !== 1) return;
+      var y = e.touches[0].clientY;
+      if (!dragging) {
+        if (Math.abs(y - startTouch) < 6) return; // タップは無視
+        dragging = true; beginManual();
+      }
+      e.preventDefault();
+      var now = performance.now(), dy = lastTouch - y, dt = Math.max(1, now - lastT);
+      setY(curY + dy, false);
+      vel = 0.8 * (dy / dt) + 0.2 * vel; // px/ms
+      lastTouch = y; lastT = now;
+    }, { passive: false });
+
+    function release() {
+      if (!dragging) { if (manual) scheduleResume(); return; }
+      dragging = false;
+      if (performance.now() - lastT > 100) vel = 0; // 止めてから離したら慣性なし
+      var prev = performance.now();
+      (function step() {
+        var now = performance.now(), dt = now - prev; prev = now;
+        vel *= Math.pow(0.995, dt);
+        if (Math.abs(vel) < 0.02) { inertiaRaf = null; return; }
+        setY(curY + vel * dt, false);
+        inertiaRaf = requestAnimationFrame(step);
+      })();
+      scheduleResume();
+    }
+    box.addEventListener('touchend', release);
+    box.addEventListener('touchcancel', release);
+
+    // PC用：マウスホイール
+    box.addEventListener('wheel', function (e) {
+      if (!lyr) return;
+      e.preventDefault();
+      beginManual();
+      setY(curY + e.deltaY, false);
+      scheduleResume();
+    }, { passive: false });
+
+    $('backBtn').onclick = endManual;
   }
 
   /* ---------- 定期描画 ---------- */
@@ -508,7 +729,8 @@
 
     var s = '';
     if (!online) s = '<span class="warn">● 通信できません（' + escapeHtml(lastError) + '）</span>';
-    else if (st.device && st.item) s = escapeHtml(st.device) + (st.isPlaying ? ' で再生中' : '（一時停止中）');
+    else if (st.device && st.item) s = escapeHtml(st.device) + (st.isPlaying ? ' で再生中' : '（一時停止中）') +
+      (lyr && lyr.approx ? '　<span class="warn">歌詞は長さの違う版（ずれることがあります）</span>' : '');
     else if (st.device) s = escapeHtml(st.device);
     if ($('status').innerHTML !== s) $('status').innerHTML = s;
   }
@@ -532,15 +754,19 @@
 
   /* ---------- 設定画面 ---------- */
   function openSettings() {
-    $('clientIdInput').value = load(KEY.clientId, '');
+    $('clientIdInput').value = getClientId();
+    $('clientIdInput').disabled = !!CONFIG_ID;
+    setIdError(CONFIG_ID ? 'Client ID は config.js に設定済みです（入力不要）。' : '');
     $('redirectUri').value = REDIRECT_URI;
     $('pollSel').value = String(settings.pollMs);
     $('offsetRange').value = String(settings.offsetMs);
     $('sizeSel').value = settings.size;
     showOffset();
     $('version').textContent = 'Now Playing v' + VERSION;
+    $('repickBtn').classList.toggle('hidden', !st.item || st.item.type === 'episode');
     $('settings').classList.remove('hidden');
   }
+  function setIdError(msg) { var e = $('idError'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
   function closeSettings() { $('settings').classList.add('hidden'); }
   function showOffset() {
     var v = parseInt($('offsetRange').value, 10);
@@ -566,9 +792,16 @@
       } catch (e) {}
     };
     $('saveBtn').onclick = function () {
-      var cid = $('clientIdInput').value.trim();
-      var changedId = cid !== load(KEY.clientId, '');
-      save(KEY.clientId, cid);
+      var changedId = false;
+      if (!CONFIG_ID) {
+        var cid = normalizeId($('clientIdInput').value);
+        if (cid && !validId(cid)) {
+          setIdError('Client ID の形式が違います（32桁の 0-9 と a-f）。今は ' + cid.length + '桁です。');
+          return;
+        }
+        changedId = cid !== normalizeId(load(KEY.clientId, ''));
+        save(KEY.clientId, cid);
+      }
       settings.pollMs = parseInt($('pollSel').value, 10) || 3000;
       settings.offsetMs = parseInt($('offsetRange').value, 10) || 0;
       settings.size = $('sizeSel').value;
@@ -593,6 +826,14 @@
     });
     document.addEventListener('click', requestWakeLock);
     window.addEventListener('resize', function () { activeIdx = -2; });
+    bindLyricsScroll();
+    $('lyrics').addEventListener('click', function () {
+      if (lyr && (lyr.kind === 'none' || lyr.kind === 'instrumental') && !manual) openPick();
+    });
+    $('pickSearch').onclick = runPickSearch;
+    $('pickQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') runPickSearch(); });
+    $('pickClose').onclick = closePick;
+    $('repickBtn').onclick = function () { closeSettings(); openPick(); };
   }
 
   /* ---------- 起動 ---------- */
@@ -603,7 +844,7 @@
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
     handleCallback().then(function () {
-      if (!load(KEY.clientId, '')) { showSetup('最初に ⚙ から Spotify の Client ID を設定してください。'); }
+      if (!getClientId()) { showSetup('最初に ⚙ から Spotify の Client ID を設定してください。'); }
       else if (!loggedIn()) { showSetup(); }
       else { showIdle(); }
       requestWakeLock();
@@ -615,7 +856,7 @@
   }
 
   // テスト用に一部を公開（動作には影響しない）
-  window.__cnp = { parseLrc: parseLrc, cleanTitle: cleanTitle, pickBest: pickBest, findIndex: findIndex };
+  window.__cnp = { parseLrc: parseLrc, cleanTitle: cleanTitle, pickBest: pickBest, findIndex: findIndex, fmtSec: fmtSec };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
