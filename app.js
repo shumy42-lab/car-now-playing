@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.0';
+  var VERSION = '0.2.1';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -1089,7 +1089,16 @@
     applySizeClass();
     bind();
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      // 新しい版の sw.js が有効になったら、1回だけ読み込み直して新しいファイルに切り替える
+      var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloaded || location.search) return;
+        reloaded = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        if (reg && reg.update) reg.update();
+      }).catch(function () {});
     }
     handleCallback().then(function () {
       if (!getClientId()) { showSetup('最初に ⚙ から Spotify の Client ID を設定してください。'); }
