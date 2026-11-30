@@ -324,3 +324,101 @@ body.focus-on #stage { opacity: 0.12; }
   .f-caption { width: 88vw; }
   /* 縦画面は上詰めなので、曲名の行数が変わってもジャケットは動かない */
 }
+
+/* ===== フォーカス表示の文字を大きく（v0.2.3） ===== */
+.f-caption { width: 42vw; }
+.f-album  { font-size: 3.6vmin; }
+.f-title  { font-size: 8vmin; }
+.f-artist { font-size: 5vmin; margin-top: 1vmin; }
+.f-line   { font-size: 5.8vmin; margin-top: 4.5vmin; }
+.f-time   { font-size: 3.6vmin; margin-top: 2.5vmin; }
+@media (max-aspect-ratio: 1/1) {
+  .f-caption { width: 90vw; }
+  .f-album  { font-size: 4.2vmin; }
+  .f-title  { font-size: 9vmin; }
+  .f-artist { font-size: 5.8vmin; }
+  .f-line   { font-size: 6.8vmin; }
+  .f-time   { font-size: 4.2vmin; }
+}
+
+/* =====================================================================
+   v0.3.0  iPhone 12 mini（375×812）基準：画面いっぱいに使うレイアウト
+   ===================================================================== */
+body.size-s { --lyric-size: 5.2vmin; }
+body.size-m { --lyric-size: 6.4vmin; }
+body.size-l { --lyric-size: 7.8vmin; }
+
+#stage {
+  padding: max(2.4vmin, env(safe-area-inset-top)) max(3vmin, env(safe-area-inset-right))
+           max(2.4vmin, env(safe-area-inset-bottom)) max(3vmin, env(safe-area-inset-left));
+}
+
+/* --- メイン（横） --- */
+#player { align-items: stretch; gap: 4vmin; }
+.art-wrap {
+  height: 100%; width: auto; aspect-ratio: 1 / 1;
+  max-width: 48vw; max-height: none; align-self: center;
+}
+#art { border-radius: 2vmin; }
+.side { justify-content: flex-start; }
+.meta { padding-top: 0.5vmin; padding-right: 22vmin; } /* 右上の時計・⚙ と重ならない幅 */
+.album { font-size: 3.2vmin; }
+.title { font-size: 7.2vmin; }
+.artist { font-size: 4.6vmin; margin-top: 0.6vmin; }
+.progress { margin-top: 2vmin; height: 1vmin; }
+.times { font-size: 3.2vmin; }
+.lyrics { margin-top: 1.5vmin; }
+
+/* 時計は右上（⚙ の左）、状態表示は右下へ。ジャケットに重ならないように */
+.clock {
+  left: auto; right: calc(max(3vmin, env(safe-area-inset-right)) + 11vmin);
+  top: max(2.4vmin, env(safe-area-inset-top));
+  font-size: 4vmin; line-height: 9vmin;
+}
+.gear { width: 10vmin; height: 10vmin; font-size: 5.4vmin; }
+.status { left: auto; right: max(3vmin, env(safe-area-inset-right)); text-align: right; font-size: 2.8vmin; }
+
+/* --- メイン（縦） --- */
+@media (max-aspect-ratio: 1/1) {
+  body.size-s { --lyric-size: 6vmin; }
+  body.size-m { --lyric-size: 7.4vmin; }
+  body.size-l { --lyric-size: 8.8vmin; }
+  #player { gap: 2.4vh; }
+  .art-wrap {
+    height: auto; width: 100%; max-width: 46vh; margin: 6vh auto 0;
+    align-self: center;
+  }
+  .meta { padding-right: 0; }
+  .album { font-size: 3.8vmin; }
+  .title { font-size: 8vmin; }
+  .artist { font-size: 5.2vmin; }
+  .times { font-size: 3.6vmin; }
+  .clock { right: auto; left: max(4vmin, env(safe-area-inset-left)); font-size: 4.4vmin; line-height: normal; }
+  .status { right: auto; left: max(4vmin, env(safe-area-inset-left)); text-align: left; }
+}
+
+/* --- レコード画面 --- */
+.focus { --js: min(86vh, 42vw); }
+.focus-body {
+  gap: 4vmin;
+  padding: 3vmin max(4vmin, env(safe-area-inset-right)) 3vmin max(4vmin, env(safe-area-inset-left));
+}
+.f-group { width: calc(var(--js) * 1.42); }
+.f-record.out { transform: translateX(45%); }
+/* 文字の欄は「残りの幅ぜんぶ」。中身の長さで幅が変わらない（flex-basis 0） */
+.f-caption { flex: 1 1 0; width: auto; min-width: 0; }
+.f-album  { font-size: 3.6vmin; }
+.f-title  { font-size: 8.4vmin; }
+.f-artist { font-size: 5.2vmin; }
+.f-line   { font-size: 6.2vmin; }
+.f-time   { font-size: 3.6vmin; }
+@media (max-aspect-ratio: 1/1) {
+  .focus { --js: min(62vw, 42vh); }
+  .focus-body { padding-top: 15vh; } /* 上下のバランスをとる（上詰めのまま位置は固定） */
+  .f-caption { flex: 0 0 auto; width: 92vw; }
+  .f-album  { font-size: 4.2vmin; }
+  .f-title  { font-size: 9.4vmin; }
+  .f-artist { font-size: 6vmin; }
+  .f-line   { font-size: 7.2vmin; }
+  .f-time   { font-size: 4.2vmin; }
+}
