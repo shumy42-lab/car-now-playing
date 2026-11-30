@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.2';
+  var VERSION = '0.4.0';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -324,6 +324,7 @@
     if (!$('player').classList.contains('hidden')) setBackground(artUrl(item, 'small'));
     if (big) setAccentFrom(artUrl(item, 'small'));
     if (focusOpen) fillFocus(item);
+    updateNext();
     renderLyrics(null, '歌詞を検索中…');
     clearLyricsRetry();
     fetchLyricsFor(item);
@@ -661,7 +662,30 @@
     return l1.concat(l2).map(function (t) { return '<span class="nw">' + escapeHtml(t) + '</span>'; }).join(' ');
   }
 
-  var queueCache = { id: null, list: null };
+  var queueCache = { id: null, list: null, p: null };
+  function getQueue(id) {
+    if (queueCache.id === id && (queueCache.list || queueCache.p)) return queueCache.list ? Promise.resolve(queueCache.list) : queueCache.p;
+    var p = fetchQueue().then(function (list) {
+      if (queueCache.id === id) { queueCache.list = list; queueCache.p = null; }
+      return list;
+    }, function (e) { if (queueCache.id === id) queueCache.p = null; throw e; });
+    queueCache = { id: id, list: null, p: p };
+    return p;
+  }
+  function updateNext() {
+    var id = st.trackId, box = $('nextBox');
+    if (!id) { box.classList.add('hidden'); return; }
+    getQueue(id).then(function (list) {
+      if (st.trackId !== id) return;
+      var q = list && list[0];
+      if (!q) { box.classList.add('hidden'); return; }
+      $('nextName').textContent = q.name || '';
+      $('nextArtist').textContent = artistName(q);
+      var u = artUrl(q, 'small');
+      if (u) $('nextArt').src = u;
+      box.classList.remove('hidden');
+    }).catch(function () { if (st.trackId === id) box.classList.add('hidden'); });
+  }
   function fetchQueue() {
     return getAccessToken(false).then(function (tok) {
       return fetch('https://api.spotify.com/v1/me/player/queue', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' });
@@ -740,10 +764,8 @@
         qlist.appendChild(row);
       });
     };
-    if (queueCache.id === id && queueCache.list) { show(queueCache.list); return; }
-    fetchQueue().then(function (list) {
+    getQueue(id).then(function (list) {
       if (st.trackId !== id) return;
-      queueCache = { id: id, list: list };
       show(list);
     }).catch(function () {
       if (st.trackId !== id) return;
@@ -973,9 +995,9 @@
     }
 
     var s = '';
-    if (!online) s = '<span class="warn">● 通信できません（' + escapeHtml(lastError) + '）</span>';
-    else if (st.device && st.item) s = escapeHtml(st.device) + (st.isPlaying ? ' で再生中' : '（一時停止中）') +
-      (lyr && lyr.approx ? '　<span class="warn">歌詞は長さの違う版（ずれることがあります）</span>' : '');
+    if (!online) s = '<span class="warn">● 通信できません</span>';
+    else if (st.device && st.item) s = (lyr && lyr.approx ? '<span class="warn">歌詞は長さの違う版</span>　' : '') +
+      escapeHtml(st.device) + (st.isPlaying ? '' : '（一時停止中）');
     else if (st.device) s = escapeHtml(st.device);
     if ($('status').innerHTML !== s) $('status').innerHTML = s;
   }

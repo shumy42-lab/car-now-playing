@@ -38,8 +38,6 @@
           <div id="title" class="title"></div>
           <div id="artist" class="artist"></div>
         </div>
-        <div class="progress"><div id="bar"></div></div>
-        <div id="times" class="times"><span id="tCur">0:00</span><span id="tRight">-0:00</span></div>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyricsInner"></div></div>
       <button id="backBtn" class="back-btn hidden">今の行へ</button>
@@ -52,8 +50,21 @@
     <div id="idleMsg" class="idle-msg">再生していません</div>
   </section>
 
-  <div id="status" class="status"></div>
-  <div id="clock" class="clock"></div>
+  <!-- 下の帯：上辺がシークバー。時計・時間・次の曲・再生端末 -->
+  <div id="band" class="band">
+    <div class="band-prog"><div id="bar"></div></div>
+    <div class="band-row">
+      <div id="clock" class="clock"></div>
+      <div id="times" class="times"><span id="tCur">0:00</span> ／ <span id="tRight">-0:00</span></div>
+      <div class="band-fill"></div>
+      <div id="nextBox" class="band-next hidden">
+        <span class="band-lbl">NEXT</span>
+        <img id="nextArt" class="band-next-art" alt="">
+        <div class="band-next-text"><div id="nextName" class="band-next-name"></div><div id="nextArtist" class="band-next-artist"></div></div>
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+  </div>
 </div>
 
 <button id="gear" class="gear" aria-label="設定">⚙</button>
