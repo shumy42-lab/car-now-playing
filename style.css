@@ -488,3 +488,61 @@ body.info-on .status { display: none; }
 }
 .info-play { white-space: normal; }
 .info-play .nw { white-space: nowrap; display: inline-block; margin-right: 2.4vmin; }
+
+/* =====================================================================
+   v0.3.2  レイアウト再配置：ジャケットを小さくし、上下も使って文字を配置
+   .side / .meta を display:contents にして、中身を #player の grid に直接並べる
+   ===================================================================== */
+#player {
+  display: grid; gap: 0; align-items: start;
+  --aw: min(50vh, 32vw);                /* ジャケットの一辺 */
+  grid-template-columns: var(--aw) 1fr;
+  grid-template-rows: 1fr auto auto auto auto 1fr;
+  column-gap: 4.5vmin;
+}
+#player .side, #player .meta { display: contents; }
+#player .art-wrap {
+  grid-column: 1; grid-row: 2;
+  width: var(--aw); height: var(--aw); max-width: none; max-height: none;
+  margin: 0; align-self: auto; aspect-ratio: auto;
+}
+#player .meta-text { grid-column: 1; grid-row: 3; min-width: 0; margin-top: 2.6vmin; }
+#player .album  { margin: 0; font-size: 3vmin; }
+#player .title  { margin-top: 0.6vmin; font-size: 6vmin; line-height: 1.15; }
+#player .artist { margin-top: 0.6vmin; font-size: 4vmin; }
+#player .progress { grid-column: 1; grid-row: 4; margin-top: 2.2vmin; }
+#player .times    { grid-column: 1; grid-row: 5; font-size: 3vmin; }
+#player .lyrics {
+  grid-column: 2; grid-row: 1 / -1; align-self: stretch;
+  margin: 0; height: 100%;
+}
+#player .back-btn { grid-column: 2; grid-row: 1 / -1; align-self: end; justify-self: end; position: absolute; }
+
+/* 横画面：歌詞の欄が広くなったので標準サイズを少し上げる */
+body.size-s { --lyric-size: 5.6vmin; }
+body.size-m { --lyric-size: 7vmin; }
+body.size-l { --lyric-size: 8.4vmin; }
+
+/* --- 縦画面：上段に「ジャケット｜曲の情報」、その下にシークバー、残りは歌詞 --- */
+@media (max-aspect-ratio: 1/1) {
+  #player {
+    --aw: 31vw;
+    padding-top: calc(max(2.4vmin, env(safe-area-inset-top)) + 9vmin); /* 左上の時計の下から */
+    grid-template-columns: var(--aw) 1fr;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    column-gap: 4vmin;
+  }
+  #player .art-wrap  { grid-column: 1; grid-row: 1; margin: 0; }
+  #player .meta-text { grid-column: 2; grid-row: 1; align-self: center; margin: 0; }
+  #player .album  { font-size: 3.6vmin; }
+  #player .title  { font-size: 6.8vmin; }
+  #player .artist { font-size: 4.6vmin; }
+  #player .progress { grid-column: 1 / -1; grid-row: 2; margin-top: 4vmin; }
+  #player .times    { grid-column: 1 / -1; grid-row: 3; font-size: 3.6vmin; }
+  #player .lyrics   { grid-column: 1 / -1; grid-row: 4; margin-top: 2vmin; height: auto; min-height: 0; }
+  #player .back-btn { grid-column: 1 / -1; grid-row: 4; }
+  body.info-on .art-wrap { max-width: none; }
+  body.size-s { --lyric-size: 6.4vmin; }
+  body.size-m { --lyric-size: 7.8vmin; }
+  body.size-l { --lyric-size: 9.2vmin; }
+}
