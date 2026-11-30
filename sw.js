@@ -1,5 +1,5 @@
 // 画面ファイルだけを保存して、通信が切れても起動できるようにする（Spotify・歌詞の通信は対象外）
-var CACHE = 'cnp-v0.3.0';
+var CACHE = 'cnp-v0.3.1';
 var FILES = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'manifest.webmanifest',
              'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

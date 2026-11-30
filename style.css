@@ -422,3 +422,69 @@ body.size-l { --lyric-size: 7.8vmin; }
   .f-line   { font-size: 7.2vmin; }
   .f-time   { font-size: 4.2vmin; }
 }
+
+/* ===== v0.3.1 通信エラーの表示・歌詞がないときの情報パネル ===== */
+.lyric-note { white-space: pre-line; line-height: 1.5; }
+
+.info-panel { padding-top: 1vmin; }
+.info-head { display: flex; align-items: center; gap: 3vmin; flex-wrap: wrap; }
+.info-title { font-size: 4.4vmin; font-weight: 800; color: rgba(255,255,255,0.75); }
+.info-head .lyric-hint { margin-top: 0; font-size: 3.4vmin; padding: 1.2vmin 3.4vmin; cursor: pointer; }
+.info-sec { margin-top: 3.4vmin; }
+.info-label {
+  font-size: 3vmin; font-weight: 800; letter-spacing: 0.08em;
+  color: var(--accent); margin-bottom: 1.2vmin;
+}
+.info-text { font-size: 4vmin; font-weight: 600; color: rgba(255,255,255,0.85); line-height: 1.45; }
+.info-dim { font-size: 3.6vmin; color: rgba(255,255,255,0.45); }
+.info-queue { display: flex; flex-direction: column; gap: 1.6vmin; }
+.info-q { display: flex; align-items: center; gap: 2.6vmin; min-width: 0; }
+.info-q-art {
+  flex: 0 0 auto; width: 10vmin; height: 10vmin; border-radius: 1vmin; object-fit: cover;
+  background: rgba(255,255,255,0.08);
+}
+.info-q-text { min-width: 0; }
+.info-q-name, .info-q-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info-q-name { font-size: 4.4vmin; font-weight: 800; }
+.info-q-artist { font-size: 3.4vmin; font-weight: 600; color: rgba(255,255,255,0.6); margin-top: 0.4vmin; }
+.info-panel .lyric-diag { margin-top: 3.4vmin; font-size: 2.6vmin; }
+/* 情報パネル：横画面は2列（左に次の曲、右にこの曲・再生）。ぼかしマスクなし */
+.lyrics.info { -webkit-mask-image: none; mask-image: none; }
+.info-text { white-space: pre-line; }
+.info-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0 4vmin; }
+.info-col .info-sec:first-child, .info-grid > .info-sec { margin-top: 2.6vmin; }
+.info-sec { margin-top: 2.6vmin; }
+.info-label { margin-bottom: 1vmin; }
+.info-text { font-size: 3.5vmin; line-height: 1.5; }
+.info-q-art { width: 9vmin; height: 9vmin; }
+.info-q-name { font-size: 3.9vmin; }
+.info-q-artist { font-size: 3vmin; }
+.info-queue { gap: 1.4vmin; }
+.info-title { font-size: 4vmin; }
+@media (max-aspect-ratio: 1/1) {
+  .info-grid { grid-template-columns: 1fr; }
+  .info-sec { margin-top: 3.4vmin; }
+  .info-text { font-size: 4.4vmin; }
+  .info-q-art { width: 12vmin; height: 12vmin; }
+  .info-q-name { font-size: 4.8vmin; }
+  .info-q-artist { font-size: 3.8vmin; }
+  .info-title { font-size: 4.8vmin; }
+}
+/* 情報パネル表示中は右下の状態表示を消す（パネル内に同じ情報があるため） */
+body.info-on .status { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  .info-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4vmin; }
+  .info-col .info-sec { margin-top: 3vmin; }
+  .info-text { font-size: 3.8vmin; }
+  .info-q-art { width: 10.5vmin; height: 10.5vmin; }
+  .info-q-name { font-size: 4.4vmin; }
+  .info-q-artist { font-size: 3.4vmin; }
+  .info-queue { gap: 1.4vmin; }
+}
+/* 縦画面で情報パネルを出すときは、ジャケットを少し小さくして全部が収まるようにする */
+@media (max-aspect-ratio: 1/1) {
+  .art-wrap { transition: max-width 0.5s ease; }
+  body.info-on .art-wrap { max-width: 33vh; }
+}
+.info-play { white-space: normal; }
+.info-play .nw { white-space: nowrap; display: inline-block; margin-right: 2.4vmin; }

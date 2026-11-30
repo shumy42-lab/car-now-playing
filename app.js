@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.1';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -204,6 +204,9 @@
     st.durationMs = item.duration_ms || 0;
     st.isPlaying = !!j.is_playing;
     st.device = j.device ? j.device.name : '';
+    st.shuffle = !!j.shuffle_state;
+    st.repeat = j.repeat_state || 'off';
+    st.volume = (j.device && j.device.volume_percent != null) ? j.device.volume_percent : null;
     if (!smooth) { st.progressMs = newPos; st.fetchedAt = j._at; }
     if (changed) onTrackChange(item);
     showPlayer();
@@ -218,6 +221,7 @@
     if (document.hidden || !loggedIn()) { schedulePoll(5000); return; }
     if (Date.now() < backoffUntil) { schedulePoll(backoffUntil - Date.now()); return; }
     fetchPlayer(false).then(function (j) {
+      if (!online) retryLyricsNow();
       online = true; errorCount = 0;
       applyPlayer(j);
       var next = settings.pollMs;
@@ -321,14 +325,42 @@
     if (big) setAccentFrom(artUrl(item, 'small'));
     if (focusOpen) fillFocus(item);
     renderLyrics(null, '歌詞を検索中…');
+    clearLyricsRetry();
+    fetchLyricsFor(item);
+  }
+
+  /* ---------- 歌詞の取得と、通信エラー時の再取得 ---------- */
+  // 5秒 → 10秒 → 20秒 → 40秒 → 以降60秒ごと。曲が変わったらやめる。通信が戻ったらすぐ再試行
+  var RETRY_DELAYS = [5, 10, 20, 40, 60];
+  var lyricsRetry = { id: null, n: 0, timer: null };
+
+  function clearLyricsRetry() {
+    clearTimeout(lyricsRetry.timer);
+    lyricsRetry = { id: null, n: 0, timer: null };
+  }
+  function fetchLyricsFor(item) {
     var id = item.id;
-    loadLyrics(item).then(function (lyr) {
+    loadLyrics(item).then(function (l) {
       if (st.trackId !== id) return; // 検索中に曲が変わった
-      renderLyrics(lyr);
+      clearLyricsRetry();
+      renderLyrics(l);
     }).catch(function () {
       if (st.trackId !== id) return;
-      renderLyrics(null, '歌詞を取得できませんでした（通信エラー）');
+      var n = lyricsRetry.id === id ? lyricsRetry.n : 0;
+      var sec = RETRY_DELAYS[Math.min(n, RETRY_DELAYS.length - 1)];
+      clearTimeout(lyricsRetry.timer);
+      lyricsRetry = {
+        id: id, n: n + 1,
+        timer: setTimeout(function () { if (st.trackId === id && st.item) fetchLyricsFor(st.item); }, sec * 1000)
+      };
+      renderLyrics(null, '歌詞を取得できませんでした（通信エラー）\n' + sec + '秒後にもう一度取得します（' + (n + 1) + '回目）');
     });
+  }
+  function retryLyricsNow() {
+    if (!lyricsRetry.id || lyricsRetry.id !== st.trackId || !st.item) return;
+    clearTimeout(lyricsRetry.timer);
+    renderLyrics(null, '通信が戻りました。歌詞を取得しています…');
+    fetchLyricsFor(st.item);
   }
 
   /* ---------- 歌詞 ---------- */
@@ -554,7 +586,8 @@
     manual = false; clearTimeout(manualTimer); stopInertia();
     $('backBtn').classList.add('hidden');
     setY(0, false);
-    box.classList.remove('plain'); box.classList.remove('karaoke');
+    box.classList.remove('plain'); box.classList.remove('karaoke'); box.classList.remove('info');
+    document.body.classList.remove('info-on');
     var msg = note;
     if (!l && !msg) msg = '';
     if (l) {
@@ -589,7 +622,12 @@
         });
         return;
       }
-      msg = { instrumental: '♪ インストゥルメンタル', episode: 'ポッドキャスト', none: '歌詞が見つかりませんでした' }[l.kind] || '';
+      if (l.kind === 'none' || l.kind === 'instrumental' || l.kind === 'episode') {
+        box.classList.add('info');
+        document.body.classList.add('info-on');
+        renderInfoPanel(l);
+        return;
+      }
     }
     if (msg) {
       var n = document.createElement('div');
@@ -597,22 +635,121 @@
       n.textContent = msg;
       inner.appendChild(n);
     }
-    if (l && l.kind === 'none' && l.diag) {
-      var d = l.diag, info = document.createElement('div');
-      info.className = 'lyric-diag';
-      var t = '検索: ' + d.name + ' ／ ' + d.artist + ' ／ ' + fmtSec(d.dur);
-      if (d.en) t += '\n英語表記: ' + d.en.name + ' ／ ' + d.en.artist;
-      t += '\nLRCLIBの候補: ' + d.seen + '件';
+  }
+
+  /* ---------- 歌詞がないときの情報パネル（次の曲・この曲・再生状態） ---------- */
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function fmtDate(d) {
+    if (!d) return '';
+    var p = d.split('-');
+    if (p.length === 3) return parseInt(p[0], 10) + '年' + parseInt(p[1], 10) + '月' + parseInt(p[2], 10) + '日';
+    if (p.length === 2) return parseInt(p[0], 10) + '年' + parseInt(p[1], 10) + '月';
+    return p[0] + '年';
+  }
+  function playStateText() {
+    var l1 = [], l2 = [];
+    if (st.device) l1.push(st.device);
+    if (st.volume != null) l1.push('音量 ' + st.volume + '%');
+    l2.push('シャッフル ' + (st.shuffle ? 'オン' : 'オフ'));
+    l2.push('リピート ' + ({ off: 'オフ', context: 'すべて', track: '1曲' }[st.repeat] || 'オフ'));
+    // 項目の途中では改行しないよう、1項目ずつ nowrap の span にする
+    return l1.concat(l2).map(function (t) { return '<span class="nw">' + escapeHtml(t) + '</span>'; }).join(' ');
+  }
+
+  var queueCache = { id: null, list: null };
+  function fetchQueue() {
+    return getAccessToken(false).then(function (tok) {
+      return fetch('https://api.spotify.com/v1/me/player/queue', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' });
+    }).then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (j) { return j && j.queue ? j.queue.slice(0, 3) : []; });
+  }
+
+  function renderInfoPanel(l) {
+    var inner = $('lyricsInner'), item = st.item;
+    var panel = el('div', 'info-panel');
+
+    var head = el('div', 'info-head');
+    head.appendChild(el('span', 'info-title',
+      { none: '歌詞が登録されていません', instrumental: '♪ インストゥルメンタル', episode: 'ポッドキャスト' }[l.kind]));
+    if (l.kind !== 'episode') head.appendChild(el('span', 'lyric-hint', '歌詞を探す'));
+    panel.appendChild(head);
+    var grid = el('div', 'info-grid');
+    panel.appendChild(grid);
+    var side = el('div', 'info-col');
+
+    // 次の曲
+    var qsec = el('div', 'info-sec');
+    qsec.appendChild(el('div', 'info-label', '次の曲'));
+    var qlist = el('div', 'info-queue');
+    qlist.appendChild(el('div', 'info-dim', '読み込み中…'));
+    qsec.appendChild(qlist);
+    grid.appendChild(qsec);
+    grid.appendChild(side);
+
+    // この曲
+    if (item) {
+      var a = item.album || {};
+      var facts = [], mid = [];
+      if (a.name) facts.push('アルバム「' + a.name + '」');
+      if (item.track_number && a.total_tracks) mid.push(item.track_number + '曲目／全' + a.total_tracks + '曲');
+      if (item.duration_ms) mid.push(fmtSec(item.duration_ms / 1000));
+      if (mid.length) facts.push(mid.join(' ・ '));
+      if (a.release_date) facts.push(fmtDate(a.release_date) + ' 発売');
+      var tsec = el('div', 'info-sec');
+      tsec.appendChild(el('div', 'info-label', 'この曲'));
+      tsec.appendChild(el('div', 'info-text', facts.join('\n')));
+      side.appendChild(tsec);
+    }
+
+    // 再生状態（tick で更新）
+    var psec = el('div', 'info-sec');
+    psec.appendChild(el('div', 'info-label', '再生'));
+    var pt = el('div', 'info-text info-play');
+    pt.innerHTML = playStateText();
+    pt.id = 'infoPlay';
+    psec.appendChild(pt);
+    side.appendChild(psec);
+
+    // 検索の記録（小さく）
+    if (l.kind === 'none' && l.diag) {
+      var d = l.diag;
+      var t = '検索: ' + d.name + ' ／ ' + d.artist + ' ／ ' + fmtSec(d.dur) + ' ・ LRCLIBの候補 ' + d.seen + '件';
       if (d.seen) t += '（長さが近い順: ' + d.durs.map(fmtSec).join(', ') + '）';
-      info.textContent = t;
-      inner.appendChild(info);
+      panel.appendChild(el('div', 'lyric-diag', t));
     }
-    if (l && (l.kind === 'none' || l.kind === 'instrumental')) {
-      var hint = document.createElement('div');
-      hint.className = 'lyric-hint';
-      hint.textContent = 'タップして歌詞を探す';
-      inner.appendChild(hint);
-    }
+    inner.appendChild(panel);
+
+    // 次の曲を取得（曲ごとに1回）
+    var id = st.trackId;
+    var show = function (list) {
+      qlist.innerHTML = '';
+      if (!list || !list.length) { qlist.appendChild(el('div', 'info-dim', '次の曲はありません')); return; }
+      list.forEach(function (q) {
+        var row = el('div', 'info-q');
+        var img = el('img', 'info-q-art'); img.alt = '';
+        var u = artUrl(q, 'small'); if (u) img.src = u;
+        var tx = el('div', 'info-q-text');
+        tx.appendChild(el('div', 'info-q-name', q.name || ''));
+        tx.appendChild(el('div', 'info-q-artist', artistName(q)));
+        row.appendChild(img); row.appendChild(tx);
+        qlist.appendChild(row);
+      });
+    };
+    if (queueCache.id === id && queueCache.list) { show(queueCache.list); return; }
+    fetchQueue().then(function (list) {
+      if (st.trackId !== id) return;
+      queueCache = { id: id, list: list };
+      show(list);
+    }).catch(function () {
+      if (st.trackId !== id) return;
+      qlist.innerHTML = '';
+      qlist.appendChild(el('div', 'info-dim', '取得できませんでした（通信エラー）'));
+    });
   }
 
   function fmtSec(sec) { sec = Math.round(sec || 0); return Math.floor(sec / 60) + ':' + pad(sec % 60); }
@@ -830,6 +967,8 @@
         : '-' + fmtSec(Math.max(0, Math.ceil((st.durationMs - pos) / 1000)));
       if ($('tCur').textContent !== cur) $('tCur').textContent = cur;
       if ($('tRight').textContent !== right) $('tRight').textContent = right;
+      var ip = $('infoPlay');
+      if (ip) { var pst = playStateText(); if (ip._h !== pst) { ip._h = pst; ip.innerHTML = pst; } }
       if (focusOpen) updateFocusCaption(cur + ' / ' + fmtSec(Math.floor(st.durationMs / 1000)));
     }
 
@@ -1076,9 +1215,11 @@
       save(KEY.settings, settings);
     };
     bindFocus();
-    $('lyrics').addEventListener('click', function () {
-      if (lyr && (lyr.kind === 'none' || lyr.kind === 'instrumental') && !manual) openPick();
+    $('lyrics').addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.classList && t.classList.contains('lyric-hint') && !manual) openPick();
     });
+    window.addEventListener('online', retryLyricsNow);
     $('pickSearch').onclick = runPickSearch;
     $('pickQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') runPickSearch(); });
     $('pickClose').onclick = closePick;
