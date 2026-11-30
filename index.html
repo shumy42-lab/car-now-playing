@@ -33,14 +33,8 @@
     <div class="art-wrap"><img id="art" alt=""></div>
     <div class="side">
       <div class="meta">
-        <div class="meta-text">
-          <div id="album" class="album"></div>
-          <div id="title" class="title"></div>
-          <div id="artist" class="artist"></div>
-        </div>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyricsInner"></div></div>
-      <button id="backBtn" class="back-btn hidden">今の行へ</button>
     </div>
   </section>
 
@@ -54,9 +48,15 @@
   <div id="band" class="band">
     <div class="band-prog"><div id="bar"></div></div>
     <div class="band-row">
-      <div id="clock" class="clock"></div>
-      <div id="times" class="times"><span id="tCur">0:00</span> ／ <span id="tRight">-0:00</span></div>
-      <div class="band-fill"></div>
+      <div class="band-clockbox">
+        <div id="clock" class="clock"></div>
+        <div id="times" class="times"><span id="tCur">0:00</span> ／ <span id="tRight">-0:00</span></div>
+      </div>
+      <div class="band-now">
+        <div id="title" class="title"></div>
+        <div class="band-now-sub"><span id="artist" class="artist"></span><span id="album" class="album"></span></div>
+      </div>
+      <button id="backBtn" class="back-btn hidden">今の行へ</button>
       <div id="nextBox" class="band-next hidden">
         <span class="band-lbl">NEXT</span>
         <img id="nextArt" class="band-next-art" alt="">

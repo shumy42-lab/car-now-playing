@@ -646,3 +646,91 @@ body.info-on .band .status { display: block; }
   #player .meta-text { padding-right: 9vmin; }
   #player .title  { font-size: 6vmin; }
 }
+
+/* =====================================================================
+   v0.4.1  曲名・アーティストも下の帯へ。上段はジャケット＋歌詞のみ
+   ===================================================================== */
+:root { --band-h: 18vmin; }
+.band-row { gap: 4vmin; }
+.band-clockbox { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; }
+.band .clock { font-size: 7.6vmin; }
+.band .times { font-size: 3vmin; margin-top: 0.6vmin; }
+.band-now {
+  flex: 1 1 auto; min-width: 0;
+  padding-left: 4vmin; border-left: 1px solid rgba(255,255,255,0.15);
+}
+.band .title {
+  font-size: 5.4vmin; font-weight: 800; line-height: 1.2; margin: 0;
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.band-now-sub { display: flex; gap: 2.4vmin; min-width: 0; margin-top: 0.4vmin; white-space: nowrap; }
+.band .artist { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 3.4vmin; font-weight: 700; color: rgba(255,255,255,0.75); overflow: hidden; text-overflow: ellipsis; }
+.band .album  { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 3vmin; font-weight: 600; color: rgba(255,255,255,0.45); overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+.band .album:not(:empty)::before { content: "・ "; }
+.band-next { flex: 0 1 auto; max-width: 32vw; }
+.band .status:empty { display: none; }
+
+/* 上段：ジャケット｜歌詞（高さいっぱい） */
+#player {
+  grid-template-columns: var(--aw) 1fr;
+  grid-template-rows: minmax(0, 1fr);
+}
+#player .art-wrap { grid-row: 1; align-self: center; }
+#player .lyrics { grid-column: 2; grid-row: 1; margin: 0; height: 100%; padding-right: 9vmin; }
+/* 「今の行へ」：歌詞の欄の右上（⚙ の下）。歌詞の文字は右側を空けてあるので重ならない */
+#player .back-btn {
+  grid-column: 2; grid-row: 1; align-self: start; justify-self: end;
+  position: relative; right: auto; bottom: auto; margin-top: 11vmin;
+  font-size: 13px; padding: 8px 14px;
+}
+
+/* --- 縦画面：上にジャケット（中央）、その下に歌詞、一番下に帯（2段） --- */
+@media (max-aspect-ratio: 1/1) {
+  :root { --band-h: 30vmin; }
+  #player {
+    --aw: 52vw;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: max(6vmin, env(safe-area-inset-top));
+  }
+  #player .art-wrap { grid-column: 1; grid-row: 1; justify-self: center; align-self: start; }
+  #player .lyrics { grid-column: 1; grid-row: 2; margin-top: 4vmin; padding-right: 0; }
+  #player .back-btn { grid-column: 1; grid-row: 2; margin-top: 2vmin; }
+  .band-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto; align-content: center; column-gap: 4vmin; row-gap: 2.4vmin;
+  }
+  .band-now { grid-column: 1 / -1; grid-row: 1; padding-left: 0; border-left: 0; }
+  .band .title { font-size: 6.4vmin; }
+  .band .artist { font-size: 4vmin; }
+  .band .album { font-size: 3.6vmin; }
+  .band-clockbox { grid-column: 1; grid-row: 2; flex-direction: row; align-items: baseline; gap: 3vmin; }
+  .band .clock { font-size: 8vmin; }
+  .band .times { font-size: 3.4vmin; margin: 0; }
+  .band-next { grid-column: 2; grid-row: 2; justify-self: end; max-width: 100%; }
+  .band-next-art { width: 9vmin; height: 9vmin; }
+}
+/* 「今の行へ」は帯の中（次の曲の左）に出す。歌詞とは重ならない */
+.band .back-btn {
+  position: static; flex: 0 0 auto; align-self: center; margin: 0;
+  font-size: 3.4vmin; padding: 1.8vmin 3.6vmin;
+  background: var(--accent); color: #000; font-weight: 800;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.band .back-btn.hidden { display: none !important; }
+/* 歌詞の文字が右上の ⚙ の下に入らないよう、右側を空ける */
+#player .lyrics { padding-right: 0; }
+#lyricsInner { right: 9vmin; }
+@media (max-aspect-ratio: 1/1) {
+  #lyricsInner { right: 0; }
+  .band .back-btn { grid-column: 2; grid-row: 1; justify-self: end; font-size: 3.6vmin; }
+  .band-now { grid-column: 1 / -1; }
+  body.manual-on .band-now { grid-column: 1; }
+}
+.band .back-btn { white-space: nowrap; }
+body.manual-on .band-lbl { display: none; }          /* 狭い画面で次の曲の名前を残すため */
+@media (max-aspect-ratio: 1/1) {
+  body.manual-on .band-now { grid-column: 1 / -1; }
+  .band .back-btn { grid-column: 2; grid-row: 2; justify-self: end; }
+  body.manual-on .band-next { display: none !important; } /* 縦画面は次の曲の位置にボタンを出す */
+}

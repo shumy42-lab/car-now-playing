@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.4.1';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -586,6 +586,7 @@
     inner.innerHTML = '';
     manual = false; clearTimeout(manualTimer); stopInertia();
     $('backBtn').classList.add('hidden');
+    document.body.classList.remove('manual-on');
     setY(0, false);
     box.classList.remove('plain'); box.classList.remove('karaoke'); box.classList.remove('info');
     document.body.classList.remove('info-on');
@@ -902,6 +903,7 @@
     clearTimeout(manualTimer);
     stopInertia();
     $('backBtn').classList.remove('hidden');
+    document.body.classList.add('manual-on');
   }
   function scheduleResume() {
     clearTimeout(manualTimer);
@@ -912,6 +914,7 @@
     clearTimeout(manualTimer);
     stopInertia();
     $('backBtn').classList.add('hidden');
+    document.body.classList.remove('manual-on');
     activeIdx = -2; // 次の描画で今の行へ戻す
     if (st.item) updateLyrics(positionMs());
   }
@@ -996,9 +999,8 @@
 
     var s = '';
     if (!online) s = '<span class="warn">● 通信できません</span>';
-    else if (st.device && st.item) s = (lyr && lyr.approx ? '<span class="warn">歌詞は長さの違う版</span>　' : '') +
-      escapeHtml(st.device) + (st.isPlaying ? '' : '（一時停止中）');
-    else if (st.device) s = escapeHtml(st.device);
+    else if (st.item && lyr && lyr.approx) s = '<span class="warn">歌詞は長さの違う版</span>';
+    else if (st.item && !st.isPlaying) s = '一時停止中';
     if ($('status').innerHTML !== s) $('status').innerHTML = s;
   }
   function escapeHtml(s) {
