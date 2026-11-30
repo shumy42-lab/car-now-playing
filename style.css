@@ -192,3 +192,111 @@ button.small { font-size: 14px; padding: 9px 16px; }
 .pick-title { font-size: 16px; font-weight: 700; }
 .pick-sub { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 3px; font-weight: 500; }
 .pick-msg { font-size: 14px; color: rgba(255,255,255,0.6); }
+
+/* ===== 時間表示 ===== */
+.times {
+  display: flex; justify-content: space-between; margin-top: 1vmin;
+  font-size: 2.8vmin; font-weight: 600; color: rgba(255,255,255,0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== カラオケ表示 ===== */
+.karaoke .line.active { color: rgba(255,255,255,0.38); }
+.karaoke .line.active .u {
+  background-image: linear-gradient(90deg, #fff var(--p, 0%), rgba(255,255,255,0.38) calc(var(--p, 0%) + 0.5%));
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
+
+/* ===== ジャケットのフォーカス表示 ===== */
+#art { cursor: pointer; }
+.focus {
+  position: fixed; inset: 0; z-index: 8;
+  background: rgba(0,0,0,0);
+  transition: background 0.5s ease;
+  touch-action: none;
+  --js: min(70vh, 40vw);
+}
+.focus.show {
+  background:
+    radial-gradient(ellipse at 35% 45%, rgba(255,255,255,0.10), transparent 55%),
+    rgba(0,0,0,0.78);
+}
+.focus-body {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  gap: 5vmin; padding: 4vmin max(5vmin, env(safe-area-inset-right)) 4vmin max(5vmin, env(safe-area-inset-left));
+}
+.f-group {
+  position: relative; flex: 0 0 auto;
+  width: calc(var(--js) * 1.5); height: var(--js);
+  perspective: 1100px;
+}
+.f-jacket {
+  position: absolute; left: 0; top: 0; width: var(--js); height: var(--js); z-index: 2;
+  border-radius: 1.6vmin; overflow: hidden;
+  box-shadow: 0 3vmin 7vmin rgba(0,0,0,0.7);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.f-jacket img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.f-gloss {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,0.32), rgba(255,255,255,0) 55%);
+  mix-blend-mode: soft-light;
+}
+.f-record {
+  position: absolute; z-index: 1;
+  left: calc(var(--js) * 0.04); top: calc(var(--js) * 0.04);
+  width: calc(var(--js) * 0.92); height: calc(var(--js) * 0.92);
+  border-radius: 50%;
+  transform: translateX(0) rotate(0deg);
+  transition: transform 0.9s cubic-bezier(.2,.85,.25,1);
+  box-shadow: 0 2vmin 5vmin rgba(0,0,0,0.6);
+}
+.f-record.out { transform: translateX(52%); }
+.f-disc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, #0d0d0e 0, #0d0d0e 1.5px, #1c1c1f 2.5px, #0d0d0e 3.5px),
+    #111;
+  animation: spin 1.8s linear infinite; /* 33⅓回転 */
+}
+.f-disc.paused { animation-play-state: paused; }
+.f-label {
+  position: absolute; left: 32%; top: 32%; width: 36%; height: 36%; border-radius: 50%;
+  background-size: cover; background-position: center;
+  box-shadow: 0 0 0 0.6vmin #0a0a0a;
+}
+.f-hole {
+  position: absolute; left: 50%; top: 50%; width: 3%; height: 3%; margin: -1.5% 0 0 -1.5%;
+  border-radius: 50%; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.25);
+}
+.f-sheen {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 20deg, rgba(255,255,255,0) 0deg, rgba(255,255,255,0.13) 30deg, rgba(255,255,255,0) 60deg,
+    rgba(255,255,255,0) 180deg, rgba(255,255,255,0.09) 210deg, rgba(255,255,255,0) 240deg);
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.f-caption {
+  flex: 0 1 auto; min-width: 0; max-width: 40vw;
+  opacity: 0; transform: translateY(2vmin);
+  transition: opacity 0.5s ease 0.35s, transform 0.5s ease 0.35s;
+}
+.focus.show .f-caption { opacity: 1; transform: none; }
+.f-album { font-size: 2.8vmin; color: rgba(255,255,255,0.5); font-weight: 600; letter-spacing: 0.04em; }
+.f-title { font-size: 6vmin; font-weight: 800; line-height: 1.15; margin-top: 1vmin; }
+.f-artist { font-size: 3.8vmin; color: rgba(255,255,255,0.7); font-weight: 600; margin-top: 0.8vmin; }
+.f-line { font-size: 4.2vmin; font-weight: 700; margin-top: 4vmin; min-height: 1.3em; line-height: 1.3; }
+.f-time { font-size: 2.8vmin; color: rgba(255,255,255,0.5); margin-top: 2vmin; font-variant-numeric: tabular-nums; }
+
+@media (max-aspect-ratio: 1/1) {
+  .focus { --js: min(56vw, 38vh); }
+  .focus-body { flex-direction: column; gap: 4vh; }
+  .f-caption { max-width: 88vw; text-align: center; }
+  .f-title { font-size: 7vmin; }
+  .f-line { font-size: 5vmin; }
+}
+/* フォーカス表示中は後ろの画面を沈める */
+#stage { transition: transform 3s ease, opacity 0.5s ease, filter 0.5s ease; }
+body.focus-on #stage { opacity: 0.12; }

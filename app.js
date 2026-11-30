@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.3';
+  var VERSION = '0.2.0';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -40,7 +40,7 @@
   function validId(s) { return /^[0-9a-f]{32}$/.test(s); }
   function getClientId() { return CONFIG_ID ? normalizeId(CONFIG_ID) : normalizeId(load(KEY.clientId, '')); }
 
-  var settings = Object.assign({ pollMs: 3000, offsetMs: 0, size: 'm' }, load(KEY.settings, {}));
+  var settings = Object.assign({ pollMs: 3000, offsetMs: 0, size: 'm', karaoke: true, timeMode: 'remain' }, load(KEY.settings, {}));
 
   /* ---------- 認証（PKCE） ---------- */
   function randomString(len) {
@@ -318,6 +318,7 @@
     $('art').src = big || '';
     if (!$('player').classList.contains('hidden')) setBackground(artUrl(item, 'small'));
     if (big) setAccentFrom(artUrl(item, 'small'));
+    if (focusOpen) fillFocus(item);
     renderLyrics(null, '歌詞を検索中…');
     var id = item.id;
     loadLyrics(item).then(function (lyr) {
@@ -330,6 +331,30 @@
   }
 
   /* ---------- 歌詞 ---------- */
+  function toMs(mm, ss) { return parseInt(mm, 10) * 60000 + Math.round(parseFloat(ss.replace(':', '.')) * 1000); }
+
+  // 「<00:21.10>眠る」のような単語ごとの時刻（拡張LRC）を読む。なければ null
+  function parseWords(rest) {
+    var wre = /<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>/g, m, words = [], lastIdx = 0, cur = null, lead = '';
+    while ((m = wre.exec(rest)) !== null) {
+      var seg = rest.slice(lastIdx, m.index);
+      if (cur) cur.text += seg; else lead += seg;
+      cur = { t: toMs(m[1], m[2]), text: '' };
+      words.push(cur);
+      lastIdx = wre.lastIndex;
+    }
+    if (!cur) return null;
+    cur.text += rest.slice(lastIdx);
+    var end = null;
+    if (!words[words.length - 1].text.trim()) end = words.pop().t; // 最後の空の単語は「歌い終わりの時刻」
+    if (!words.length) return null;
+    if (lead.trim()) words[0].text = lead + words[0].text;
+    words[0].text = words[0].text.replace(/^\s+/, '');
+    words[words.length - 1].text = words[words.length - 1].text.replace(/\s+$/, '');
+    words = words.filter(function (w) { return w.text.length; });
+    return words.length ? { list: words, end: end } : null;
+  }
+
   function parseLrc(text) {
     var out = [];
     var re = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
@@ -338,15 +363,57 @@
       re.lastIndex = 0;
       while ((m = re.exec(raw)) !== null) {
         if (m.index !== last) break; // 行頭に続くタイムスタンプだけを読む
-        times.push(parseInt(m[1], 10) * 60000 + Math.round(parseFloat(m[2].replace(':', '.')) * 1000));
+        times.push(toMs(m[1], m[2]));
         last = re.lastIndex;
       }
       if (!times.length) return;
-      var txt = raw.slice(last).replace(/<\d+:\d+(?:[.:]\d+)?>/g, '').trim();
-      times.forEach(function (t) { out.push({ t: t, text: txt }); });
+      var rest = raw.slice(last);
+      var words = parseWords(rest);
+      var txt = rest.replace(/<\d+:\d+(?:[.:]\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+      times.forEach(function (t) {
+        var ln = { t: t, text: txt };
+        // 単語の時刻がこの行の時刻と大きく離れていたら使わない（同じ行が繰り返し使われている場合）
+        if (words && Math.abs(words.list[0].t - t) < 2000) ln.w = words;
+        out.push(ln);
+      });
     });
     out.sort(function (a, b) { return a.t - b.t; });
     return out;
+  }
+
+  /* ---------- カラオケ表示：塗る単位（単語または文字）と、その開始・終了時刻 ---------- */
+  var CHAR_MS_MAX = 380; // 推定するときの 1文字あたりの上限（間奏の前に塗り終えるため）
+  var CHAR_MS_MIN = 60;
+  function buildUnits(lines, i) {
+    var ln = lines[i], next = lines[i + 1];
+    var nextT = next ? next.t : ln.t + 8000;
+    if (ln.w) {
+      // ① 単語ごとの時刻がある：そのまま使う
+      var L = ln.w.list;
+      return L.map(function (w, k) {
+        var e = k + 1 < L.length ? L[k + 1].t
+          : (ln.w.end != null ? ln.w.end : Math.min(nextT, w.t + Math.max(300, Array.from(w.text.trim()).length * CHAR_MS_MAX)));
+        return { text: w.text, s: w.t, e: Math.max(e, w.t + 1) };
+      });
+    }
+    // ② 行の時刻しかない：文字数に比例して割り振る（記号・空白は軽く）
+    var chars = Array.from(ln.text || '');
+    if (!chars.length) return [];
+    var weights = chars.map(function (c) {
+      return /\s/.test(c) ? 0.3 : /[、。，．,.!?！？・…「」『』()（）"'”“]/.test(c) ? 0.3 : 1;
+    });
+    var total = weights.reduce(function (a, b) { return a + b; }, 0);
+    var gap = nextT - ln.t;
+    var span = Math.min(gap - 200, total * CHAR_MS_MAX);
+    span = Math.max(span, Math.min(gap, total * CHAR_MS_MIN));
+    if (!(span > 0)) span = Math.max(100, gap);
+    var acc = 0;
+    return chars.map(function (c, k) {
+      var u = { text: c, s: ln.t + span * acc / total };
+      acc += weights[k];
+      u.e = ln.t + span * acc / total;
+      return u;
+    });
   }
 
   function cleanTitle(s) {
@@ -486,15 +553,27 @@
     manual = false; clearTimeout(manualTimer); stopInertia();
     $('backBtn').classList.add('hidden');
     setY(0, false);
-    box.classList.remove('plain');
+    box.classList.remove('plain'); box.classList.remove('karaoke');
     var msg = note;
     if (!l && !msg) msg = '';
     if (l) {
       if (l.kind === 'synced' && l.lines.length) {
-        l.lines.forEach(function (ln) {
+        box.classList.toggle('karaoke', !!settings.karaoke);
+        l.lines.forEach(function (ln, i) {
           var d = document.createElement('div');
           d.className = 'line';
-          d.textContent = ln.text || '♪';
+          if (settings.karaoke && ln.text) {
+            d._units = buildUnits(l.lines, i);
+            d._spans = d._units.map(function (u) {
+              var sp = document.createElement('span');
+              sp.className = 'u';
+              sp.textContent = u.text;
+              d.appendChild(sp);
+              return sp;
+            });
+          } else {
+            d.textContent = ln.text || '♪';
+          }
           inner.appendChild(d);
         });
         return;
@@ -623,6 +702,25 @@
     }
   }
 
+  var kRaf = null;
+  function karaokeFrame() {
+    kRaf = null;
+    if (!settings.karaoke || !lyr || lyr.kind !== 'synced' || document.hidden) return;
+    var el = $('lyricsInner').children[activeIdx];
+    if (el && el._units) {
+      var pos = positionMs() + settings.offsetMs;
+      for (var k = 0; k < el._units.length; k++) {
+        var u = el._units[k];
+        var p = pos <= u.s ? 0 : pos >= u.e ? 100 : (pos - u.s) / (u.e - u.s) * 100;
+        p = Math.round(p * 2) / 2;
+        var sp = el._spans[k];
+        if (sp._p !== p) { sp._p = p; sp.style.setProperty('--p', p + '%'); }
+      }
+    }
+    if (st.isPlaying) kRaf = requestAnimationFrame(karaokeFrame);
+  }
+  function kickKaraoke() { if (!kRaf && settings.karaoke) kRaf = requestAnimationFrame(karaokeFrame); }
+
   /* ---------- 歌詞の手動スクロール ---------- */
   // 指でなぞると自動追従を止めて自由にスクロール。離して RESUME_MS 経つか「今の行へ」で戻る
   var RESUME_MS = 4000;
@@ -725,6 +823,13 @@
       var pos = positionMs();
       $('bar').style.width = (st.durationMs ? pos / st.durationMs * 100 : 0) + '%';
       updateLyrics(pos);
+      kickKaraoke();
+      var cur = fmtSec(Math.floor(pos / 1000));
+      var right = settings.timeMode === 'total' ? fmtSec(Math.floor(st.durationMs / 1000))
+        : '-' + fmtSec(Math.max(0, Math.ceil((st.durationMs - pos) / 1000)));
+      if ($('tCur').textContent !== cur) $('tCur').textContent = cur;
+      if ($('tRight').textContent !== right) $('tRight').textContent = right;
+      if (focusOpen) updateFocusCaption(cur + ' / ' + fmtSec(Math.floor(st.durationMs / 1000)));
     }
 
     var s = '';
@@ -744,6 +849,139 @@
     $('stage').style.transform = 'translate(' + x + 'px,' + y + 'px)';
   }
 
+  /* ---------- ジャケットをタップ：レコードが滑り出るフォーカス表示 ---------- */
+  var focusOpen = false, focusBusy = false, tiltRaf = null;
+  var tilt = { rx: 0, ry: 0, trx: 0, try_: 0, dragging: false };
+
+  function albumLine(item) {
+    var a = item.album || {};
+    var y = (a.release_date || '').slice(0, 4);
+    return [a.name, y].filter(Boolean).join(' ・ ');
+  }
+  function fillFocus(item) {
+    var big = artUrl(item, 'big'), small = artUrl(item, 'small');
+    $('fArt').src = big || '';
+    $('fLabel').style.backgroundImage = small ? 'url("' + small + '")' : 'none';
+    $('fAlbum').textContent = albumLine(item);
+    $('fTitle').textContent = item.name || '';
+    $('fArtist').textContent = artistName(item);
+  }
+  function updateFocusCaption(timeText) {
+    var line = '';
+    if (lyr && lyr.kind === 'synced' && activeIdx >= 0 && lyr.lines[activeIdx]) line = lyr.lines[activeIdx].text || '♪';
+    if ($('fLine').textContent !== line) $('fLine').textContent = line;
+    if ($('fTime').textContent !== timeText) $('fTime').textContent = timeText;
+    $('fDisc').classList.toggle('paused', !st.isPlaying);
+  }
+  // 中心どうしを合わせる FLIP 変形（from の位置・大きさに見せる）
+  function flipTransform(from, to) {
+    var dx = (from.left + from.width / 2) - (to.left + to.width / 2);
+    var dy = (from.top + from.height / 2) - (to.top + to.height / 2);
+    return 'translate(' + dx + 'px,' + dy + 'px) scale(' + (from.width / to.width) + ')';
+  }
+
+  function openFocus() {
+    if (!st.item || focusOpen || focusBusy) return;
+    focusOpen = true; focusBusy = true;
+    fillFocus(st.item);
+    var fz = $('focus'), jacket = $('fJacket'), art = $('art');
+    var from = art.getBoundingClientRect();
+    fz.classList.remove('hidden');
+    jacket.style.transition = 'none';
+    jacket.style.transform = 'none';
+    var to = jacket.getBoundingClientRect();
+    jacket.style.transform = flipTransform(from, to);
+    art.style.visibility = 'hidden';
+    void jacket.offsetWidth; // ここで一度描画位置を確定させる
+    requestAnimationFrame(function () {
+      fz.classList.add('show');
+      document.body.classList.add('focus-on');
+      jacket.style.transition = 'transform 0.65s cubic-bezier(.2,.85,.25,1)';
+      jacket.style.transform = 'rotateX(0deg) rotateY(0deg)';
+      setTimeout(function () { $('fRecord').classList.add('out'); }, 280);
+      setTimeout(function () {
+        jacket.style.transition = 'none';
+        focusBusy = false;
+        startTilt();
+      }, 700);
+    });
+  }
+
+  function closeFocus() {
+    if (!focusOpen || focusBusy) return;
+    focusBusy = true;
+    stopTilt();
+    var fz = $('focus'), jacket = $('fJacket'), art = $('art');
+    $('fRecord').classList.remove('out'); // レコードがジャケットに戻る
+    setTimeout(function () {
+      jacket.style.transition = 'none';
+      var cur = jacket.style.transform;
+      jacket.style.transform = 'none';
+      var to = jacket.getBoundingClientRect();
+      jacket.style.transform = cur;
+      void jacket.offsetWidth;
+      jacket.style.transition = 'transform 0.55s cubic-bezier(.4,0,.2,1)';
+      jacket.style.transform = flipTransform(art.getBoundingClientRect(), to);
+      fz.classList.remove('show');
+      document.body.classList.remove('focus-on');
+      setTimeout(function () {
+        art.style.visibility = '';
+        fz.classList.add('hidden');
+        jacket.style.transition = 'none';
+        jacket.style.transform = 'none';
+        focusOpen = false; focusBusy = false;
+      }, 560);
+    }, 380);
+  }
+
+  // ジャケットの傾き：指でなぞった方向に傾く。触っていないときはゆっくり揺れる
+  function startTilt() {
+    var t0 = performance.now();
+    function frame(now) {
+      if (!tilt.dragging) {
+        var t = (now - t0) / 1000;
+        tilt.trx = Math.sin(t / 2.3 * Math.PI) * 4;
+        tilt.try_ = Math.sin(t / 3.1 * Math.PI) * 7;
+      }
+      tilt.rx += (tilt.trx - tilt.rx) * 0.12;
+      tilt.ry += (tilt.try_ - tilt.ry) * 0.12;
+      $('fJacket').style.transform = 'rotateX(' + tilt.rx.toFixed(2) + 'deg) rotateY(' + tilt.ry.toFixed(2) + 'deg)';
+      var g = $('fGloss');
+      g.style.setProperty('--gx', (50 + tilt.ry * 3).toFixed(1) + '%');
+      g.style.setProperty('--gy', (50 - tilt.rx * 3).toFixed(1) + '%');
+      tiltRaf = requestAnimationFrame(frame);
+    }
+    tiltRaf = requestAnimationFrame(frame);
+  }
+  function stopTilt() { if (tiltRaf) cancelAnimationFrame(tiltRaf); tiltRaf = null; tilt.dragging = false; }
+
+  function bindFocus() {
+    $('art').addEventListener('click', openFocus);
+    var fz = $('focus'), sx = 0, sy = 0, moved = false, down = false;
+    function setTiltFrom(x, y) {
+      var r = $('fJacket').getBoundingClientRect();
+      var nx = Math.max(-1, Math.min(1, (x - (r.left + r.width / 2)) / (r.width / 2)));
+      var ny = Math.max(-1, Math.min(1, (y - (r.top + r.height / 2)) / (r.height / 2)));
+      tilt.try_ = nx * 18; tilt.trx = -ny * 18;
+    }
+    fz.addEventListener('pointerdown', function (e) {
+      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+    });
+    fz.addEventListener('pointermove', function (e) {
+      if (!down || focusBusy) return;
+      if (!moved && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) { moved = true; tilt.dragging = true; }
+      if (moved) setTiltFrom(e.clientX, e.clientY);
+    });
+    function up() {
+      if (!down) return;
+      down = false;
+      if (!moved) closeFocus(); // タップで閉じる
+      tilt.dragging = false;
+    }
+    fz.addEventListener('pointerup', up);
+    fz.addEventListener('pointercancel', function () { down = false; tilt.dragging = false; });
+  }
+
   /* ---------- 画面を消さない ---------- */
   var wakeLock = null;
   function requestWakeLock() {
@@ -761,6 +999,7 @@
     $('pollSel').value = String(settings.pollMs);
     $('offsetRange').value = String(settings.offsetMs);
     $('sizeSel').value = settings.size;
+    $('karaokeSel').value = settings.karaoke ? 'on' : 'off';
     showOffset();
     $('version').textContent = 'Now Playing v' + VERSION;
     $('repickBtn').classList.toggle('hidden', !st.item || st.item.type === 'episode');
@@ -805,10 +1044,14 @@
       settings.pollMs = parseInt($('pollSel').value, 10) || 3000;
       settings.offsetMs = parseInt($('offsetRange').value, 10) || 0;
       settings.size = $('sizeSel').value;
+      var k = $('karaokeSel').value === 'on';
+      var kChanged = k !== settings.karaoke;
+      settings.karaoke = k;
       save(KEY.settings, settings);
       applySizeClass();
       activeIdx = -2;
       closeSettings();
+      if (kChanged && lyr) renderLyrics(lyr);
       if (changedId) { remove(KEY.token); showSetup('Client ID を保存しました。ログインしてください。'); }
     };
     $('logoutBtn').onclick = function () {
@@ -827,6 +1070,11 @@
     document.addEventListener('click', requestWakeLock);
     window.addEventListener('resize', function () { activeIdx = -2; });
     bindLyricsScroll();
+    $('times').onclick = function () {
+      settings.timeMode = settings.timeMode === 'total' ? 'remain' : 'total';
+      save(KEY.settings, settings);
+    };
+    bindFocus();
     $('lyrics').addEventListener('click', function () {
       if (lyr && (lyr.kind === 'none' || lyr.kind === 'instrumental') && !manual) openPick();
     });
@@ -856,7 +1104,7 @@
   }
 
   // テスト用に一部を公開（動作には影響しない）
-  window.__cnp = { parseLrc: parseLrc, cleanTitle: cleanTitle, pickBest: pickBest, findIndex: findIndex, fmtSec: fmtSec };
+  window.__cnp = { parseLrc: parseLrc, cleanTitle: cleanTitle, pickBest: pickBest, findIndex: findIndex, fmtSec: fmtSec, buildUnits: buildUnits };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

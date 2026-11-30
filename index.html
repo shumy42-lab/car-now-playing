@@ -36,6 +36,7 @@
         <div id="title" class="title"></div>
         <div id="artist" class="artist"></div>
         <div class="progress"><div id="bar"></div></div>
+        <div id="times" class="times"><span id="tCur">0:00</span><span id="tRight">-0:00</span></div>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyricsInner"></div></div>
       <button id="backBtn" class="back-btn hidden">今の行へ</button>
@@ -75,6 +76,12 @@
     <label>歌詞のタイミング補正 <span id="offsetVal"></span>
       <input id="offsetRange" type="range" min="-2000" max="2000" step="100">
     </label>
+    <label>カラオケ表示（歌っている所を左から塗る）
+      <select id="karaokeSel">
+        <option value="on">オン</option>
+        <option value="off">オフ（行ごとに表示）</option>
+      </select>
+    </label>
     <label>歌詞の文字サイズ
       <select id="sizeSel">
         <option value="s">小</option>
@@ -92,6 +99,26 @@
       <button id="logoutBtn" class="danger small">ログアウト</button>
     </div>
     <p id="version" class="version"></p>
+  </div>
+</div>
+
+<!-- ジャケットをタップしたときのフォーカス表示 -->
+<div id="focus" class="focus hidden">
+  <div class="focus-body">
+    <div class="f-group">
+      <div id="fRecord" class="f-record">
+        <div id="fDisc" class="f-disc"><div id="fLabel" class="f-label"></div><div class="f-hole"></div></div>
+        <div class="f-sheen"></div>
+      </div>
+      <div id="fJacket" class="f-jacket"><img id="fArt" alt=""><div id="fGloss" class="f-gloss"></div></div>
+    </div>
+    <div class="f-caption">
+      <div id="fAlbum" class="f-album"></div>
+      <div id="fTitle" class="f-title"></div>
+      <div id="fArtist" class="f-artist"></div>
+      <div id="fLine" class="f-line"></div>
+      <div id="fTime" class="f-time"></div>
+    </div>
   </div>
 </div>
 
