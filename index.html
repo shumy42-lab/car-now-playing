@@ -56,6 +56,11 @@
         <div id="title" class="title"></div>
         <div class="band-now-sub"><span id="artist" class="artist"></span><span id="album" class="album"></span></div>
       </div>
+      <div id="controls" class="controls">
+        <button id="prevBtn" class="ctl" aria-label="前の曲"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button id="playBtn" class="ctl ctl-main" aria-label="再生・一時停止"><svg id="playIcon" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <button id="nextBtn" class="ctl" aria-label="次の曲"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+      </div>
       <button id="backBtn" class="back-btn hidden">今の行へ</button>
       <div id="nextBox" class="band-next hidden">
         <span class="band-lbl">NEXT</span>
@@ -68,6 +73,7 @@
 </div>
 
 <button id="gear" class="gear" aria-label="設定">⚙</button>
+<div id="toast" class="toast hidden"><span id="toastMsg"></span><button id="toastBtn" class="toast-btn hidden"></button></div>
 
 <!-- 設定 -->
 <div id="settings" class="modal hidden">

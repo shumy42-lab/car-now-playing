@@ -828,3 +828,58 @@ body.size-l #player .line { font-size: min(var(--lyric-size), 9cqw); }
 @media (min-width: 700px) and (min-height: 700px) {
   #player .lyrics { --lyric-anchor: 0.23; margin-top: calc(env(safe-area-inset-top) + 5vmin); }
 }
+
+/* v0.4.5  情報パネル：文字の大きさは JS（fitInfoPanel）が欄に合わせて決める。横画面では検索記録を出さない */
+@media (min-aspect-ratio: 1/1) {
+  .lyrics.info .lyric-diag { display: none !important; }
+}
+.lyrics.info .info-head { gap: calc(var(--u) * 3); }
+
+/* =====================================================================
+   v0.5.0  再生の操作ボタン（帯の中）・お知らせ
+   ===================================================================== */
+.controls { flex: 0 0 auto; display: flex; align-items: center; gap: 1.6vmin; }
+.ctl {
+  width: max(44px, 11vmin); height: max(44px, 11vmin); padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.10); color: #fff;
+  transition: transform 0.12s ease, background 0.2s ease;
+}
+.ctl svg { width: 52%; height: 52%; fill: currentColor; }
+.ctl:active { transform: scale(0.9); background: rgba(255,255,255,0.25); }
+.ctl-main { background: var(--accent); color: #000; width: max(48px, 12.5vmin); height: max(48px, 12.5vmin); }
+.ctl-main:active { background: var(--accent); }
+@media (min-aspect-ratio: 1/1) {
+  .band-row { gap: 3vmin; }
+}
+
+/* 縦画面：帯の2段目を「時計｜操作｜次の曲」にする */
+@media (max-aspect-ratio: 1/1) {
+  .band-row { grid-template-columns: auto auto minmax(0, 1fr); }
+  .band-now { grid-column: 1 / -1 !important; }
+  .band-clockbox { grid-column: 1; grid-row: 2; flex-direction: column; align-items: flex-start; gap: 0; }
+  .controls { grid-column: 2; grid-row: 2; }
+  .band-next { grid-column: 3; grid-row: 2; }
+  .band .back-btn { grid-column: 3; grid-row: 2; }
+  .band .clock { font-size: 7vmin; }
+  .band-lbl { display: none; }
+}
+
+/* お知らせ */
+.toast {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 3vmin); z-index: 20;
+  transform: translateX(-50%); max-width: 90vw;
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(30,30,34,0.95); color: #fff; border-radius: 14px;
+  padding: 10px 14px; font-size: 15px; font-weight: 600;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+}
+.toast-btn { background: var(--accent); color: #000; font-size: 14px; padding: 8px 14px; white-space: nowrap; }
+#art { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.toast { width: max-content; }
+#toastMsg { flex: 1 1 auto; min-width: 0; }
+/* 幅の狭い横画面（iPhone 8 など）：帯の文字を減らして曲名と次の曲を残す */
+@media (min-aspect-ratio: 1/1) and (max-width: 720px) {
+  .band-lbl, .band .album { display: none; }
+  .band-next { max-width: 22vw; }
+}

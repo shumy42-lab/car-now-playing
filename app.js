@@ -7,8 +7,8 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.4';
-  var SCOPES = 'user-read-playback-state user-read-currently-playing';
+  var VERSION = '0.5.0';
+  var SCOPES = 'user-read-playback-state user-read-currently-playing user-modify-playback-state';
   var KEY = {
     clientId: 'cnp.clientId',
     token: 'cnp.token',
@@ -125,7 +125,8 @@
         var t = {
           access: j.access_token,
           refresh: j.refresh_token || old.refresh, // 新しいものが返らなければ前のものを使い続ける
-          expiresAt: Date.now() + (j.expires_in || 3600) * 1000
+          expiresAt: Date.now() + (j.expires_in || 3600) * 1000,
+          scope: j.scope || old.scope || ''
         };
         save(KEY.token, t);
         return t;
@@ -694,6 +695,20 @@
       .then(function (j) { return j && j.queue ? j.queue.slice(0, 3) : []; });
   }
 
+  // 情報パネルの文字の基準（--u, px）を、歌詞の欄の高さに収まる最大値に合わせる（二分探索）
+  function fitInfoPanel() {
+    var box = $('lyrics'), panel = box.querySelector('.info-panel');
+    if (!panel || !box.clientHeight) return;
+    var limitH = box.clientHeight * 0.96;
+    var lo = 2, hi = Math.max(3, Math.min(box.clientHeight / 40, box.clientWidth / 38));
+    for (var i = 0; i < 10; i++) {
+      var mid = (lo + hi) / 2;
+      panel.style.setProperty('--u', mid + 'px');
+      if (panel.offsetHeight <= limitH && panel.scrollWidth <= box.clientWidth + 1) lo = mid; else hi = mid;
+    }
+    panel.style.setProperty('--u', lo + 'px');
+  }
+
   function renderInfoPanel(l) {
     var inner = $('lyricsInner'), item = st.item;
     var panel = el('div', 'info-panel');
@@ -748,6 +763,7 @@
       panel.appendChild(el('div', 'lyric-diag', t));
     }
     inner.appendChild(panel);
+    fitInfoPanel();
 
     // 次の曲を取得（曲ごとに1回）
     var id = st.trackId;
@@ -764,6 +780,7 @@
         row.appendChild(img); row.appendChild(tx);
         qlist.appendChild(row);
       });
+      fitInfoPanel();
     };
     getQueue(id).then(function (list) {
       if (st.trackId !== id) return;
@@ -989,6 +1006,7 @@
       $('bar').style.width = (st.durationMs ? pos / st.durationMs * 100 : 0) + '%';
       updateLyrics(pos);
       kickKaraoke();
+      updatePlayIcon();
       var cur = fmtSec(Math.floor(pos / 1000));
       var right = settings.timeMode === 'total' ? fmtSec(Math.floor(st.durationMs / 1000))
         : '-' + fmtSec(Math.max(0, Math.ceil((st.durationMs - pos) / 1000)));
@@ -1002,7 +1020,6 @@
     var s = '';
     if (!online) s = '<span class="warn">● 通信できません</span>';
     else if (st.item && lyr && lyr.approx) s = '<span class="warn">歌詞は長さの違う版</span>';
-    else if (st.item && !st.isPlaying) s = '一時停止中';
     if ($('status').innerHTML !== s) $('status').innerHTML = s;
   }
   function escapeHtml(s) {
@@ -1122,7 +1139,10 @@
   function stopTilt() { if (tiltRaf) cancelAnimationFrame(tiltRaf); tiltRaf = null; tilt.dragging = false; }
 
   function bindFocus() {
-    $('art').addEventListener('click', openFocus);
+    $('art').addEventListener('click', function () {
+      if (performance.now() - swipedAt < 500) return; // スワイプした直後はレコード画面を開かない
+      openFocus();
+    });
     var fz = $('focus'), sx = 0, sy = 0, moved = false, down = false;
     function setTiltFrom(x, y) {
       var r = $('fJacket').getBoundingClientRect();
@@ -1146,6 +1166,112 @@
     }
     fz.addEventListener('pointerup', up);
     fz.addEventListener('pointercancel', function () { down = false; tilt.dragging = false; });
+  }
+
+  /* ---------- お知らせ（画面上部に数秒） ---------- */
+  var toastTimer = null;
+  function toast(msg, btnText, btnFn, ms) {
+    $('toastMsg').textContent = msg;
+    var b = $('toastBtn');
+    if (btnText) { b.textContent = btnText; b.onclick = function () { hideToast(); btnFn(); }; b.classList.remove('hidden'); }
+    else b.classList.add('hidden');
+    $('toast').classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms || 4000);
+  }
+  function hideToast() { $('toast').classList.add('hidden'); }
+
+  /* ---------- 再生の操作（再生・一時停止・次・前） ---------- */
+  function hasControlScope() {
+    var t = load(KEY.token, null);
+    return !(t && t.scope && t.scope.indexOf('user-modify-playback-state') < 0);
+  }
+  function askRelogin() {
+    toast('再生を操作するには、ログインし直す必要があります', 'ログインし直す', function () { remove(KEY.token); startLogin(); }, 8000);
+  }
+  var cmdBusy = false;
+  function playerCommand(method, path, retried) {
+    if (!hasControlScope()) { askRelogin(); return Promise.resolve(false); }
+    return getAccessToken(retried).then(function (tok) {
+      return fetch('https://api.spotify.com/v1/me/player/' + path, { method: method, headers: { Authorization: 'Bearer ' + tok } });
+    }).then(function (res) {
+      if (res.ok) return true;
+      if (res.status === 401 && !retried) return playerCommand(method, path, true);
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        var reason = (j.error && (j.error.reason || j.error.message)) || '';
+        if (res.status === 404 || /NO_ACTIVE_DEVICE/i.test(reason)) toast('再生中の端末が見つかりません。iPhoneのSpotifyを開いてください');
+        else if (/PREMIUM/i.test(reason)) toast('この操作にはSpotify Premiumが必要です');
+        else if (res.status === 403 || /scope/i.test(reason)) askRelogin();
+        else if (res.status === 429) toast('操作が多すぎます。少し待ってください');
+        else toast('操作できませんでした（' + res.status + '）');
+        return false;
+      });
+    }).catch(function () { toast('通信できないため操作できませんでした'); return false; });
+  }
+  function afterCommand() { schedulePoll(450); setTimeout(function () { schedulePoll(0); }, 1500); }
+
+  function togglePlay() {
+    if (cmdBusy) return;
+    cmdBusy = true; setTimeout(function () { cmdBusy = false; }, 500);
+    var wasPlaying = st.isPlaying;
+    // 先に表示だけ切り替える（すぐ反応したように見せる）
+    st.progressMs = positionMs(); st.fetchedAt = performance.now(); st.isPlaying = !wasPlaying;
+    updatePlayIcon();
+    playerCommand('PUT', wasPlaying ? 'pause' : 'play').then(function (ok) {
+      if (!ok) { st.isPlaying = wasPlaying; updatePlayIcon(); }
+      afterCommand();
+    });
+  }
+  function skip(dir) {
+    if (cmdBusy) return;
+    cmdBusy = true; setTimeout(function () { cmdBusy = false; }, 700);
+    playerCommand('POST', dir > 0 ? 'next' : 'previous').then(function (ok) { if (ok) afterCommand(); });
+  }
+  var PLAY_PATH = 'M8 5v14l11-7z', PAUSE_PATH = 'M7 5h4v14H7zM13 5h4v14h-4z';
+  function updatePlayIcon() {
+    var p = $('playIcon').firstChild, d = st.isPlaying ? PAUSE_PATH : PLAY_PATH;
+    if (p.getAttribute('d') !== d) p.setAttribute('d', d);
+  }
+
+  // ジャケットを左右にスワイプ：左へ＝次の曲、右へ＝前の曲
+  var swipedAt = 0;
+  function bindSwipe() {
+    var art = $('art'), sx = 0, sy = 0, st0 = 0, down = false;
+    art.draggable = false; // 画像のドラッグ（保存用の操作）が始まるとスワイプが途切れるため
+    art.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    art.addEventListener('pointerdown', function (e) {
+      down = true; sx = e.clientX; sy = e.clientY; st0 = performance.now();
+      try { art.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    art.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var dx = e.clientX - sx;
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - sy)) {
+        art.style.transition = 'none';
+        art.style.transform = 'translateX(' + (dx * 0.35) + 'px) rotate(' + (dx * 0.01) + 'deg)';
+      }
+    });
+    function end(e) {
+      if (!down) return;
+      down = false;
+      var dx = e.clientX - sx, dy = e.clientY - sy, dt = performance.now() - st0;
+      var isSwipe = Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 800;
+      art.style.transition = 'transform 0.35s cubic-bezier(.2,.8,.2,1), opacity 0.35s';
+      if (isSwipe) {
+        swipedAt = performance.now();
+        var dir = dx < 0 ? 1 : -1;
+        // 飛んでいって戻るアニメーション
+        art.style.transform = 'translateX(' + (dx < 0 ? -40 : 40) + 'px)';
+        art.style.opacity = '0.4';
+        setTimeout(function () { art.style.transform = ''; art.style.opacity = ''; }, 250);
+        skip(dir);
+      } else {
+        art.style.transform = '';
+      }
+    }
+    art.addEventListener('pointerup', end);
+    art.addEventListener('pointercancel', function () { down = false; art.style.transform = ''; });
+    art.style.touchAction = 'pan-y';
   }
 
   /* ---------- 画面を消さない ---------- */
@@ -1234,13 +1360,17 @@
       if (!document.hidden) { requestWakeLock(); schedulePoll(0); }
     });
     document.addEventListener('click', requestWakeLock);
-    window.addEventListener('resize', function () { activeIdx = -2; });
+    window.addEventListener('resize', function () { activeIdx = -2; fitInfoPanel(); });
     bindLyricsScroll();
     $('times').onclick = function () {
       settings.timeMode = settings.timeMode === 'total' ? 'remain' : 'total';
       save(KEY.settings, settings);
     };
     bindFocus();
+    bindSwipe();
+    $('playBtn').onclick = togglePlay;
+    $('nextBtn').onclick = function () { skip(1); };
+    $('prevBtn').onclick = function () { skip(-1); };
     $('lyrics').addEventListener('click', function (e) {
       var t = e.target;
       if (t && t.classList && t.classList.contains('lyric-hint') && !manual) openPick();
