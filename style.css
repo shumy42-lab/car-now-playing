@@ -822,3 +822,9 @@ body.manual-on .band-lbl { display: none; }          /* 狭い画面で次の曲
 body.size-s #player .line { font-size: min(var(--lyric-size), 6.2cqw); }
 body.size-m #player .line { font-size: min(var(--lyric-size), 7.6cqw); }
 body.size-l #player .line { font-size: min(var(--lyric-size), 9cqw); }
+
+/* v0.4.4  iPad：今の行の位置を上へ（38% → 23%）、歌詞の欄の開始位置も少し戻す */
+#player .lyrics { --lyric-anchor: 0.38; }
+@media (min-width: 700px) and (min-height: 700px) {
+  #player .lyrics { --lyric-anchor: 0.23; margin-top: calc(env(safe-area-inset-top) + 5vmin); }
+}

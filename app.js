@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.3';
+  var VERSION = '0.4.4';
   var SCOPES = 'user-read-playback-state user-read-currently-playing';
   var KEY = {
     clientId: 'cnp.clientId',
@@ -854,7 +854,9 @@
       }
       var target = kids[Math.max(idx, 0)];
       if (target && !manual) {
-        setY(target.offsetTop + target.offsetHeight / 2 - box.clientHeight * 0.38, true);
+        // 今の行を歌詞の欄のどの高さに置くか（CSS の --lyric-anchor。既定は上から38%）
+        var anchor = parseFloat(getComputedStyle(box).getPropertyValue('--lyric-anchor')) || 0.38;
+        setY(target.offsetTop + target.offsetHeight / 2 - box.clientHeight * anchor, true);
       }
     } else if (lyr.kind === 'plain' && st.durationMs && !manual) {
       var maxY = Math.max(0, inner.scrollHeight - box.clientHeight);
