@@ -766,3 +766,59 @@ body.manual-on .band-lbl { display: none; }          /* 狭い画面で次の曲
   .band .back-btn { font-size: 3vmin; padding: 1.4vmin 3vmin; }
   .band .status { font-size: 2.6vmin; }
 }
+
+/* =====================================================================
+   v0.4.3  iPad 対応
+   1) 情報パネル：歌詞の欄の大きさ（コンテナ）に合わせて文字サイズと列数を決める
+   2) iPad：上端のすりガラス部分を避けて、歌詞の欄を下げる（アルバムアートはそのまま）
+   ===================================================================== */
+#player .lyrics { container-type: size; container-name: lyr; }
+
+/* --u は「歌詞の欄の高さ・幅」から決める文字の基準単位 */
+.lyrics.info .info-panel { --u: min(1cqh, 0.64cqw); padding-top: calc(var(--u) * 1); }
+.lyrics.info .info-grid { grid-template-columns: 1.2fr 1fr; gap: 0 calc(var(--u) * 5); }
+.lyrics.info .info-col { display: block; }
+.lyrics.info .info-title  { font-size: calc(var(--u) * 5); }
+.lyrics.info .info-head .lyric-hint { font-size: calc(var(--u) * 4.2); padding: calc(var(--u) * 1.4) calc(var(--u) * 4); }
+.lyrics.info .info-sec    { margin-top: calc(var(--u) * 3.4); }
+.lyrics.info .info-label  { font-size: calc(var(--u) * 3.6); margin-bottom: calc(var(--u) * 1.2); }
+.lyrics.info .info-text   { font-size: calc(var(--u) * 4.4); line-height: 1.5; }
+.lyrics.info .info-queue  { gap: calc(var(--u) * 1.6); }
+.lyrics.info .info-q      { gap: calc(var(--u) * 3); }
+.lyrics.info .info-q-art  { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 1.4); }
+.lyrics.info .info-q-name { font-size: calc(var(--u) * 4.8); }
+.lyrics.info .info-q-artist { font-size: calc(var(--u) * 3.6); }
+.lyrics.info .info-play .nw { margin-right: calc(var(--u) * 3); }
+.lyrics.info .lyric-diag  { font-size: calc(var(--u) * 3.2); }
+
+/* 歌詞の欄が縦長・正方形に近いとき（iPad、縦画面）は1列にして、文字を大きく */
+@container lyr (max-aspect-ratio: 13/10) {
+  .lyrics.info .info-panel { --u: min(0.7cqh, 1cqw); }
+  .lyrics.info .info-grid { grid-template-columns: 1fr; }
+  .lyrics.info .info-col {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(var(--u) * 5);
+  }
+  .lyrics.info .lyric-diag { display: block; }
+}
+/* さらに細長いとき（幅が足りない）は「この曲」と「再生」も縦に並べる */
+@container lyr (max-aspect-ratio: 8/10) {
+  .lyrics.info .info-col { display: block; }
+}
+
+/* iPad など大きい画面：歌詞の欄だけ、上端から離す（ジャケットの大きさは変えない） */
+@media (min-width: 700px) and (min-height: 700px) {
+  #player .lyrics {
+    height: auto; align-self: stretch;
+    margin-top: calc(env(safe-area-inset-top) + 7vmin);
+  }
+  .gear { top: calc(env(safe-area-inset-top) + 2vmin); }
+  /* 上端のフェードを短くして、最初の行が薄くなりすぎないように */
+  #player .lyrics:not(.info) {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 82%, transparent 100%);
+            mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 82%, transparent 100%);
+  }
+}
+/* 歌詞の欄が細いとき（iPad 横）に1行が何度も折り返さないよう、欄の幅に応じて文字の上限を決める */
+body.size-s #player .line { font-size: min(var(--lyric-size), 6.2cqw); }
+body.size-m #player .line { font-size: min(var(--lyric-size), 7.6cqw); }
+body.size-l #player .line { font-size: min(var(--lyric-size), 9cqw); }
